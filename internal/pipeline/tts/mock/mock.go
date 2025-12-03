@@ -1,18 +1,17 @@
 package mock
 
 import (
-	"context"
+	"net/http"
 	"time"
 
 	"demo/internal/pipeline/interfaces"
+
+	"github.com/gorilla/websocket"
 )
 
-// MockTTSClient Mock 文本转语音实现
+// MockTTSClient Mock TTS 实现（用于测试）
 type MockTTSClient struct {
-	ctx          context.Context
-	reqID        string
-	responseChan chan interfaces.TTSResponse
-	textQueue    chan string
+	reqID string
 }
 
 // NewMockTTSClient 创建 Mock TTS Client
@@ -22,73 +21,51 @@ func NewMockTTSClient() *MockTTSClient {
 
 // Init 初始化客户端
 func (c *MockTTSClient) Init(params interfaces.TTSClientParams) {
-	c.ctx = params.Ctx
 	c.reqID = params.ReqID
-	c.textQueue = make(chan string, 10)
 }
 
-// Connect 建立连接并准备接收文本
-func (c *MockTTSClient) Connect(responseChan chan interfaces.TTSResponse, ready chan bool) {
-	c.responseChan = responseChan
-
-	go func() {
-		// 模拟连接延迟
-		time.Sleep(50 * time.Millisecond)
-		
-		// 发送就绪信号
-		ready <- true
-
-		// 处理文本队列
-		for {
-			select {
-			case <-c.ctx.Done():
-				c.responseChan <- interfaces.TTSResponse{
-					Error: c.ctx.Err(),
-				}
-				return
-			case _, ok := <-c.textQueue:
-				if !ok {
-					// 文本队列关闭，发送最后一帧
-					c.responseChan <- interfaces.TTSResponse{
-						Audio:  nil,
-						IsLast: true,
-					}
-					return
-				}
-
-				// 模拟处理延迟
-				time.Sleep(100 * time.Millisecond)
-
-				// 生成模拟音频数据（静音 PCM16）
-				mockAudio := make([]byte, 1024)
-				
-				c.responseChan <- interfaces.TTSResponse{
-					Audio:  mockAudio,
-					IsLast: false,
-				}
-			}
-		}
-	}()
+// GetDialInfo 返回 WebSocket 连接信息（Mock 不需要真实连接）
+func (c *MockTTSClient) GetDialInfo() (string, http.Header) {
+	return "ws://mock-tts-server", http.Header{}
 }
 
-// SendText 发送文本进行合成
-func (c *MockTTSClient) SendText(text string) error {
-	select {
-	case c.textQueue <- text:
-		return nil
-	case <-c.ctx.Done():
-		return c.ctx.Err()
-	}
-}
-
-// Finish 标记文本发送完成
-func (c *MockTTSClient) Finish() error {
-	close(c.textQueue)
+// SetSession 建立会话（Mock 直接返回成功）
+func (c *MockTTSClient) SetSession(writeMessage func(message []byte) error, readMessage func() (messageType int, message []byte, err error)) error {
+	// Mock: 不需要真实握手
 	return nil
 }
 
-// ProviderName 返回 Provider 名称
-func (c *MockTTSClient) ProviderName() string {
-	return "mock"
+// GetAcceptMessageType 返回期望的消息类型
+func (c *MockTTSClient) GetAcceptMessageType() int {
+	return websocket.BinaryMessage
 }
 
+// MarshalTextMessage 序列化文本消息
+func (c *MockTTSClient) MarshalTextMessage(text string) ([]byte, error) {
+	// Mock: 返回文本的字节表示
+	return []byte(text), nil
+}
+
+// MarshalFinishMessage 序列化结束消息
+func (c *MockTTSClient) MarshalFinishMessage() ([]byte, error) {
+	// Mock: 返回固定的结束标记
+	return []byte("FINISH"), nil
+}
+
+// ReceiveMessage 接收并解析消息
+func (c *MockTTSClient) ReceiveMessage(message []byte, writeMessage func([]byte) error) ([]byte, bool, error) {
+	// Mock: 模拟返回 PCM 音频数据
+	// 24kHz, mono, PCM16 格式，约 100ms 的静音数据
+	audioDataSize := 24000 * 2 * 100 / 1000 // 24kHz * 2 bytes * 100ms / 1000
+	mockAudio := make([]byte, audioDataSize)
+
+	// 模拟延迟
+	time.Sleep(50 * time.Millisecond)
+
+	// 检查是否是结束消息
+	if string(message) == "FINISH" {
+		return nil, true, nil
+	}
+
+	return mockAudio, false, nil
+}

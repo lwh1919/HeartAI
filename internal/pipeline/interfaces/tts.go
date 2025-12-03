@@ -4,35 +4,30 @@ import "context"
 
 // TTSClientParams TTS 客户端初始化参数
 type TTSClientParams struct {
-	Ctx    context.Context // 请求级上下文
-	ReqID  string          // 请求 ID
-	Voice  string          // 声音配置（可选）
-	Format string          // 音频格式（可选，如 "pcm", "mp3"）
+	Ctx   context.Context // 连接级上下文（用于中断）
+	ReqID string          // 请求 ID（用于日志追踪和作为 sessionID）
 }
 
 // TTSResponse TTS 响应结构
 type TTSResponse struct {
-	Audio  []byte // 音频数据
+	Audio  []byte // 音频数据（PCM 格式）
 	Error  error  // 错误信息
-	IsLast bool   // 是否为最后一帧
+	IsLast bool   // 是否是最后一条消息
 }
 
-// TTSClient 语音合成客户端接口
+// TTSClient TTS 客户端统一接口（上层封装）
 type TTSClient interface {
-	// Init 初始化客户端（每个请求调用一次）
+	// Init 初始化客户端（每个连接调用一次）
 	Init(params TTSClientParams)
 
-	// Connect 建立连接并准备接收文本
-	// responseChan: TTS 音频输出 channel
-	// ready: 连接就绪信号（可以开始发送文本）
+	// Connect 连接到 TTS 服务并准备接收响应
+	// responseChan: 用于接收音频数据的通道（客户端负责关闭）
+	// ready: 连接就绪后会发送 true（调用方监听此通道）
 	Connect(responseChan chan TTSResponse, ready chan bool)
 
-	// SendText 发送文本进行合成（流式输入）
+	// SendText 发送文本进行语音合成（可多次调用）
 	SendText(text string) error
 
-	// Finish 标记文本发送完成，等待所有音频生成
+	// Finish 结束会话（发送结束消息）
 	Finish() error
-
-	// ProviderName 返回 Provider 名称
-	ProviderName() string
 }

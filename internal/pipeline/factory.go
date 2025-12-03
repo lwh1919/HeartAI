@@ -3,11 +3,12 @@ package pipeline
 import (
 	"fmt"
 	"log/slog"
+	"os"
 
 	"demo/internal/pipeline/asr"
 	"demo/internal/pipeline/interfaces"
-	llmMock "demo/internal/pipeline/llm/mock"
-	ttsMock "demo/internal/pipeline/tts/mock"
+	"demo/internal/pipeline/llm"
+	"demo/internal/pipeline/tts"
 	vlmMock "demo/internal/pipeline/vlm/mock"
 )
 
@@ -35,13 +36,23 @@ func NewClientFactory(logger *slog.Logger, providerType string) (*ClientFactory,
 	}
 	factory.asrClient = asrClient
 
-	// TODO: 使用工厂模式创建 LLM 客户端
-	// llmClient, err := llm.NewLLMClient(llm.NewLLMClientParams{...})
-	factory.llmClient = llmMock.NewMockLLMClient(logger)
+	// 创建 LLM 客户端（根据 LLM_PROVIDER 环境变量）
+	llmClient, err := llm.NewLLMClient(logger)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create LLM client: %w", err)
+	}
+	factory.llmClient = llmClient
 
-	// TODO: 使用工厂模式创建 TTS 客户端
-	// ttsClient, err := tts.NewTTSClient(tts.NewTTSClientParams{...})
-	factory.ttsClient = ttsMock.NewMockTTSClient()
+	// 创建 TTS 客户端（根据 TTS_PROVIDER 环境变量）
+	ttsProvider := os.Getenv("TTS_PROVIDER")
+	ttsClient, err := tts.NewTTSClientFromProvider(tts.NewTTSClientFromProviderParams{
+		ProviderType: ttsProvider,
+		Logger:       logger,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to create TTS client: %w", err)
+	}
+	factory.ttsClient = ttsClient
 
 	// TODO: 使用工厂模式创建 VLM 客户端
 	// vlmClient, err := vlm.NewVLMClient(vlm.NewVLMClientParams{...})
