@@ -20,54 +20,53 @@ func init() {
 	_ = config.LoadEnvFile("../../../../.env")
 }
 
-func TestQwenASRClient(t *testing.T) {
+// TestQwenASRClient_WithURL 测试使用公网 URL 进行识别（qwen3-asr-flash）
+func TestQwenASRClient_WithURL(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
 		Level: slog.LevelDebug,
 	}))
 
-	// 测试创建客户端
-	client := qwen.NewQwenASRClient(logger)
-	require.NotNil(t, client)
-	assert.Equal(t, "qwen", client.ProviderName())
-
-	// 测试接口实现
-	var _ interfaces.ASRClient = client
-
-	// 测试初始化
-	ctx := context.Background()
-	client.Init(interfaces.ASRClientParams{
-		ReqCtx: ctx,
-		ReqID:  "test-req",
-	})
-
-	// 集成测试（需要 API Key）
+	// 检查配置
 	apiKey := os.Getenv("QWEN_API_KEY")
 	if apiKey == "" || apiKey == "your_qwen_api_key_here" {
 		t.Skip("QWEN_API_KEY not configured")
 		return
 	}
 
-	// 读取测试音频
-	audioData, err := os.ReadFile("testdata/test.wav")
-	if err != nil {
-		t.Skipf("Test audio not found: %v", err)
+	// 从环境变量读取测试音频 URL
+	audioURL := os.Getenv("TEST_AUDIO_URL")
+	if audioURL == "" || audioURL == "https://your-bucket.cos.ap-guangzhou.myqcloud.com/audio/test.m4a" {
+		t.Skip("TEST_AUDIO_URL not configured, please upload audio to COS and set the URL")
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	// 创建 ASR 客户端
+	client := qwen.NewQwenASRClient(logger)
+	require.NotNil(t, client)
+	assert.Equal(t, "qwen3-asr-flash", client.ProviderName())
+
+	// 使用 URL 进行识别
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 
-	client.Init(interfaces.ASRClientParams{
-		ReqCtx: ctx,
-		ReqID:  "integration-test",
-	})
-
-	text, err := client.SendAudio(audioData)
+	// 传入 URL（字符串）
+	text, err := client.SendAudio(ctx, "test-url", audioURL)
 	if err != nil {
-		t.Logf("API error (may be quota/network): %v", err)
-		return
+		t.Fatalf("API error: %v", err)
 	}
 
 	assert.NotEmpty(t, text)
-	t.Logf("Transcription: %s", text)
+	t.Logf("✅ Transcription: %s", text)
+}
+
+// TestQwenASRClient_InterfaceImplementation 测试接口实现
+func TestQwenASRClient_InterfaceImplementation(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
+		Level: slog.LevelDebug,
+	}))
+
+	client := qwen.NewQwenASRClient(logger)
+
+	// 编译时接口检查
+	var _ interfaces.ASRClient = client
 }

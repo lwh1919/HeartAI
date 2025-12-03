@@ -75,4 +75,3 @@ type StatusData struct {
 	Status  string `json:"status"`  // 状态（processing, completed, etc.）
 	Message string `json:"message"` // 状态描述
 }
-

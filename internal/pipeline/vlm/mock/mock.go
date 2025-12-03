@@ -21,21 +21,21 @@ func NewMockVLMClient() *MockVLMClient {
 }
 
 // Init 初始化客户端
-func (c *MockVLMClient) Init(connectionCtx context.Context, params interfaces.VLMClientParams) {
-	c.ctx = connectionCtx
+func (c *MockVLMClient) Init(params interfaces.VLMClientParams) {
+	c.ctx = params.ReqCtx
 	c.reqID = params.ReqID
 	c.prompt = params.Prompt
 }
 
 // AnalyzeImage 模拟图像分析
-func (c *MockVLMClient) AnalyzeImage(connectionCtx context.Context, imageData []byte) (interfaces.VLMResponse, error) {
+func (c *MockVLMClient) AnalyzeImage(imageData []byte) (interfaces.VLMResponse, error) {
 	// 模拟处理延迟
 	select {
 	case <-time.After(300 * time.Millisecond):
-	case <-connectionCtx.Done():
+	case <-c.ctx.Done():
 		return interfaces.VLMResponse{
-			Error: connectionCtx.Err(),
-		}, connectionCtx.Err()
+			Error: c.ctx.Err(),
+		}, c.ctx.Err()
 	}
 
 	// 返回模拟的视觉描述

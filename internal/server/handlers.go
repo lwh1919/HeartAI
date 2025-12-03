@@ -78,7 +78,8 @@ func (s *Server) handleWebSocket(c echo.Context) error {
 	defer pipelineCtx.Cancel()
 
 	// 创建 Pipeline（需要 reqID）
-	pipelineInstance := pipeline.NewPipeline(pipelineCtx, connID)
+	// TODO: 等 AI 基建完成后使用
+	// pipelineInstance := pipeline.NewPipeline(pipelineCtx, connID)
 
 	// 消息处理循环
 	for {
@@ -95,35 +96,17 @@ func (s *Server) handleWebSocket(c echo.Context) error {
 
 		// 只处理二进制消息（音频数据）或文本消息（JSON）
 		if messageType == websocket.BinaryMessage {
-			// TODO: 处理音频数据
+			// TODO: 处理音频数据 - 等待完整的 AI 基建完成后再实现
 			s.logger.Debug("Received audio data", "conn_id", connID, "size", len(message))
 
-			// 异步处理 Pipeline
-			go func() {
-				audioChan, err := pipelineInstance.ProcessAudio(pipelineCtx.Context(), message)
-				if err != nil {
-					s.logger.Error("Pipeline processing failed", "error", err)
-
-					// 发送错误消息给客户端
-					errMsg := pipeline.ServerMessage{
-						Type: pipeline.MessageTypeError,
-						Data: pipeline.ErrorData{
-							Code:    "PIPELINE_ERROR",
-							Message: err.Error(),
-						},
-					}
-					conn.WriteJSON(errMsg)
-					return
-				}
-
-				// 消费音频流并发送给客户端
-				for audioData := range audioChan {
-					if err := conn.WriteMessage(websocket.BinaryMessage, audioData); err != nil {
-						s.logger.Error("Failed to send audio", "error", err)
-						break
-					}
-				}
-			}()
+			// 示例：直接测试 ASR
+			// go func() {
+			//     ctx := pipelineCtx.Context()
+			//     pipelineInstance.InitClients(ctx)
+			//     asr := pipelineInstance.GetASR()
+			//     text, _ := asr.SendAudio(message)
+			//     s.logger.Info("ASR result", "text", text)
+			// }()
 
 		} else if messageType == websocket.TextMessage {
 			// TODO: 处理 JSON 消息（如 audio_start, audio_end, image_data 等）

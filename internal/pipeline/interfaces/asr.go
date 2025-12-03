@@ -2,21 +2,14 @@ package interfaces
 
 import "context"
 
-// ASRClientParams ASR 客户端初始化参数
-type ASRClientParams struct {
-	ReqCtx context.Context // 请求级上下文
-	ReqID  string          // 请求 ID（用于日志追踪）
-}
-
-// ASRClient 语音识别客户端接口
+// ASRClient 语音识别客户端接口（完全无状态，支持并发复用）
 type ASRClient interface {
-	// Init 初始化客户端（每个请求调用一次）
-	Init(params ASRClientParams)
+	// SendAudio 发送音频 URL 并返回识别的文本
+	// ctx: 请求上下文，用于超时控制和取消
+	// reqID: 请求 ID，用于日志追踪
+	// audioURL: 音频文件的公网 URL（如 COS/OSS 链接）
+	SendAudio(ctx context.Context, reqID string, audioURL string) (string, error)
 
-	// SendAudio 发送音频数据进行识别
-	// 返回识别的文本和错误
-	SendAudio(audio []byte) (string, error)
-
-	// ProviderName 返回 Provider 名称（用于日志和监控）
+	// ProviderName 返回 Provider 名称
 	ProviderName() string
 }
