@@ -9,7 +9,7 @@ import (
 	"demo/internal/pipeline/interfaces"
 	"demo/internal/pipeline/llm"
 	"demo/internal/pipeline/tts"
-	vlmMock "demo/internal/pipeline/vlm/mock"
+	"demo/internal/pipeline/vlm"
 )
 
 // ClientFactory 创建和管理 AI 客户端（连接级别）
@@ -54,9 +54,12 @@ func NewClientFactory(logger *slog.Logger, providerType string) (*ClientFactory,
 	}
 	factory.ttsClient = ttsClient
 
-	// TODO: 使用工厂模式创建 VLM 客户端
-	// vlmClient, err := vlm.NewVLMClient(vlm.NewVLMClientParams{...})
-	factory.vlmClient = vlmMock.NewMockVLMClient()
+	// 创建 VLM 客户端（根据 VLM_PROVIDER 环境变量）
+	vlmClient, err := vlm.NewVLMClient(logger)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create VLM client: %w", err)
+	}
+	factory.vlmClient = vlmClient
 
 	logger.Info("Client factory created",
 		slog.String("provider", providerType))

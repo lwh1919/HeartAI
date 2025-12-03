@@ -92,6 +92,34 @@ func (c *COSClient) UploadAudio(ctx context.Context, audio []byte, filename stri
 	return publicURL, nil
 }
 
+// UploadImage 上传图片文件到 COS
+// 返回公网可访问的 URL
+func (c *COSClient) UploadImage(ctx context.Context, imageData []byte, filename string) (string, error) {
+	c.logger.Debug("Uploading image to COS",
+		slog.String("key", filename),
+		slog.Int("size", len(imageData)))
+
+	// 上传文件（设置公共读权限）
+	opt := &cos.ObjectPutOptions{
+		ACLHeaderOptions: &cos.ACLHeaderOptions{
+			XCosACL: "public-read", // 设置为公共读
+		},
+	}
+
+	_, err := c.client.Object.Put(ctx, filename, bytes.NewReader(imageData), opt)
+	if err != nil {
+		return "", fmt.Errorf("failed to upload image to COS: %w", err)
+	}
+
+	// 构造公网访问 URL
+	publicURL := fmt.Sprintf("%s/%s", c.baseURL, filename)
+
+	c.logger.Info("Image uploaded to COS",
+		slog.String("url", publicURL))
+
+	return publicURL, nil
+}
+
 // DeleteAudio 删除 COS 上的音频文件
 func (c *COSClient) DeleteAudio(ctx context.Context, objectKey string) error {
 	_, err := c.client.Object.Delete(ctx, objectKey, nil)
