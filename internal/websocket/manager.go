@@ -92,4 +92,3 @@ func (m *Manager) CloseAll() {
 
 	m.logger.Info("All connections closed")
 }
-

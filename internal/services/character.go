@@ -7,8 +7,11 @@ import (
 
 	"demo/ent"
 	"demo/ent/character"
+	asrmock "demo/internal/pipeline/asr/mock"
 	"demo/internal/pipeline/interfaces"
-	"demo/internal/providers/mock"
+	llmmock "demo/internal/pipeline/llm/mock"
+	ttsmock "demo/internal/pipeline/tts/mock"
+	vlmmock "demo/internal/pipeline/vlm/mock"
 	"demo/pkg/errors"
 
 	"github.com/google/uuid"
@@ -205,17 +208,17 @@ func (s *CharacterService) LoadProviders(ctx context.Context, char *ent.Characte
 	// - eye.provider == "qwen" -> 创建通义 VLM Provider
 
 	return &Providers{
-		ASR: mock.NewMockASRProvider(),
-		LLM: mock.NewMockLLMProvider(),
-		TTS: mock.NewMockTTSProvider(),
-		VLM: mock.NewMockVLMProvider(),
+		ASR: asrmock.NewMockASRClient(),
+		LLM: llmmock.NewMockLLMClient(),
+		TTS: ttsmock.NewMockTTSClient(),
+		VLM: vlmmock.NewMockVLMClient(),
 	}, nil
 }
 
 // Providers Provider 集合
 type Providers struct {
-	ASR interfaces.ASRProvider
-	LLM interfaces.LLMProvider
-	TTS interfaces.TTSProvider
-	VLM interfaces.VLMProvider
+	ASR interfaces.ASRClient
+	LLM interfaces.LLMClient
+	TTS interfaces.TTSClient
+	VLM interfaces.VLMClient
 }

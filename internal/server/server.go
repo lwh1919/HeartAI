@@ -7,7 +7,6 @@ import (
 	"net/http"
 
 	"demo/ent"
-	"demo/internal/config"
 	"demo/internal/websocket"
 
 	"github.com/labstack/echo/v4"
@@ -17,7 +16,8 @@ import (
 // Server HTTP 服务器
 type Server struct {
 	echo      *echo.Echo
-	config    *config.ServerConfig
+	host      string
+	port      int
 	logger    *slog.Logger
 	wsManager *websocket.Manager
 	db        *ent.Client
@@ -25,7 +25,8 @@ type Server struct {
 
 // NewServer 创建服务器实例
 func NewServer(
-	cfg *config.Config,
+	host string,
+	port int,
 	logger *slog.Logger,
 	wsManager *websocket.Manager,
 	db *ent.Client,
@@ -63,7 +64,8 @@ func NewServer(
 
 	return &Server{
 		echo:      e,
-		config:    &cfg.Server,
+		host:      host,
+		port:      port,
 		logger:    logger,
 		wsManager: wsManager,
 		db:        db,
@@ -85,7 +87,7 @@ func (s *Server) RegisterRoutes() {
 
 // Start 启动服务器
 func (s *Server) Start() error {
-	addr := fmt.Sprintf("%s:%d", s.config.Host, s.config.Port)
+	addr := fmt.Sprintf("%s:%d", s.host, s.port)
 
 	s.logger.Info("Starting HTTP server",
 		slog.String("address", addr),

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"log/slog"
 	"os"
@@ -17,29 +18,24 @@ import (
 )
 
 func main() {
-	// 1. 加载配置（不带热更新，用于初始化日志）
-	cfg, err := config.LoadConfig()
-	if err != nil {
-		log.Fatalf("Failed to load config: %v", err)
+	// 1. 加载 .env 文件
+	if err := config.LoadEnvFile(".env"); err != nil {
+		log.Printf("Warning: Failed to load .env file: %v", err)
 	}
 
 	// 2. 初始化日志
-	appLogger, err := logger.NewLogger(&cfg.Log)
+	logLevel := config.GetEnv("LOG_LEVEL", "info")
+	logFormat := config.GetEnv("LOG_FORMAT", "json")
+
+	appLogger, err := logger.NewLoggerFromEnv(logLevel, logFormat)
 	if err != nil {
 		log.Fatalf("Failed to initialize logger: %v", err)
 	}
 
 	appLogger.Info("Starting demo application")
 
-	// 3. 启用配置热更新
-	cfg, err = config.LoadConfigWithHotReload(appLogger)
-	if err != nil {
-		appLogger.Error("Failed to enable config hot-reload", slog.String("error", err.Error()))
-		os.Exit(1)
-	}
-
-	// 4. 连接数据库
-	db, err := database.NewClient(&cfg.Database, appLogger)
+	// 3. 连接数据库
+	db, err := database.NewClientFromEnv(appLogger)
 	if err != nil {
 		appLogger.Error("Failed to connect to database", slog.String("error", err.Error()))
 		os.Exit(1)
@@ -50,21 +46,22 @@ func main() {
 		}
 	}()
 
-	// 5. 可选：自动迁移数据库（开发环境）
-	// 生产环境建议使用独立的迁移工具
+	// 4. 自动迁移数据库（开发环境）
 	if err := database.AutoMigrate(context.Background(), db, appLogger); err != nil {
 		appLogger.Warn("Database auto-migration failed", slog.String("error", err.Error()))
-		// 不退出，继续运行
 	}
 
-	// 6. 创建 WebSocket 管理器
+	// 5. 创建 WebSocket 管理器
 	wsManager := websocket.NewManager(appLogger)
 
-	// 7. 创建 HTTP 服务器
-	srv := server.NewServer(cfg, appLogger, wsManager, db)
+	// 6. 创建 HTTP 服务器
+	serverHost := config.GetEnv("SERVER_HOST", "0.0.0.0")
+	serverPort := config.GetEnvInt("SERVER_PORT", 8080)
+
+	srv := server.NewServer(serverHost, serverPort, appLogger, wsManager, db)
 	srv.RegisterRoutes()
 
-	// 8. 启动服务器（在 goroutine 中）
+	// 7. 启动服务器
 	go func() {
 		if err := srv.Start(); err != nil {
 			appLogger.Error("Server failed to start", slog.String("error", err.Error()))
@@ -73,18 +70,17 @@ func main() {
 	}()
 
 	appLogger.Info("Server started successfully",
-		slog.String("host", cfg.Server.Host),
-		slog.Int("port", cfg.Server.Port),
+		slog.String("address", fmt.Sprintf("%s:%d", serverHost, serverPort)),
 	)
 
-	// 9. 等待中断信号
+	// 8. 等待中断信号
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, os.Interrupt, syscall.SIGTERM)
 	<-quit
 
 	appLogger.Info("Shutting down server...")
 
-	// 10. 优雅关闭
+	// 9. 优雅关闭
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 

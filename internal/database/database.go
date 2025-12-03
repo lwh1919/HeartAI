@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"os"
 
 	"demo/ent"
 	"demo/internal/config"
@@ -11,23 +12,26 @@ import (
 	_ "github.com/lib/pq"
 )
 
-// NewClient 创建数据库客户端
-func NewClient(cfg *config.DatabaseConfig, logger *slog.Logger) (*ent.Client, error) {
-	// 构建 PostgreSQL 连接字符串
+// NewClientFromEnv 从环境变量创建数据库客户端
+func NewClientFromEnv(logger *slog.Logger) (*ent.Client, error) {
+	// 从环境变量读取配置
+	host := config.GetEnv("DB_HOST", "localhost")
+	port := config.GetEnvInt("DB_PORT", 5432)
+	user := config.GetEnv("DB_USER", "postgres")
+	password := config.GetEnv("DB_PASSWORD", "password")
+	database := config.GetEnv("DB_NAME", "demo")
+	sslmode := config.GetEnv("DB_SSLMODE", "disable")
+
+	// 构建连接字符串
 	dsn := fmt.Sprintf(
 		"host=%s port=%d user=%s password=%s dbname=%s sslmode=%s",
-		cfg.Host,
-		cfg.Port,
-		cfg.User,
-		cfg.Password,
-		cfg.Database,
-		cfg.SSLMode,
+		host, port, user, password, database, sslmode,
 	)
 
 	logger.Info("Connecting to database",
-		slog.String("host", cfg.Host),
-		slog.Int("port", cfg.Port),
-		slog.String("database", cfg.Database),
+		slog.String("host", host),
+		slog.Int("port", port),
+		slog.String("database", database),
 	)
 
 	// 创建 Ent 客户端
@@ -36,15 +40,12 @@ func NewClient(cfg *config.DatabaseConfig, logger *slog.Logger) (*ent.Client, er
 		return nil, fmt.Errorf("failed to open database connection: %w", err)
 	}
 
-	// TODO: 配置连接池
-	// Ent v0.14+ 需要通过 sql.OpenDB 或其他方式配置连接池
-	// 当前简化实现，Ent 内部会使用默认配置
+	// 可选：启用 debug 模式
+	if os.Getenv("LOG_LEVEL") == "debug" {
+		client = client.Debug()
+	}
 
-	logger.Info("Database connected successfully",
-		slog.Int("max_open_conns", cfg.MaxOpenConns),
-		slog.Int("max_idle_conns", cfg.MaxIdleConns),
-	)
-
+	logger.Info("Database connected successfully")
 	return client, nil
 }
 
@@ -65,7 +66,6 @@ func Close(client *ent.Client, logger *slog.Logger) error {
 }
 
 // AutoMigrate 自动执行数据库迁移
-// 注意：生产环境建议使用独立的迁移工具
 func AutoMigrate(ctx context.Context, client *ent.Client, logger *slog.Logger) error {
 	logger.Info("Running database auto-migration")
 

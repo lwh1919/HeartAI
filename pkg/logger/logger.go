@@ -4,15 +4,13 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-
-	"demo/internal/config"
 )
 
-// NewLogger 创建结构化日志记录器
-func NewLogger(cfg *config.LogConfig) (*slog.Logger, error) {
+// NewLoggerFromEnv 从环境变量创建日志记录器
+func NewLoggerFromEnv(logLevel, logFormat string) (*slog.Logger, error) {
 	// 解析日志级别
 	var level slog.Level
-	switch cfg.Level {
+	switch logLevel {
 	case "debug":
 		level = slog.LevelDebug
 	case "info":
@@ -27,28 +25,26 @@ func NewLogger(cfg *config.LogConfig) (*slog.Logger, error) {
 
 	// 创建日志选项
 	opts := &slog.HandlerOptions{
-		Level: level,
-		// 添加源代码位置信息
+		Level:     level,
 		AddSource: true,
 	}
 
-	// 根据配置选择输出格式
+	// 根据格式选择 handler
 	var handler slog.Handler
-	switch cfg.Format {
+	switch logFormat {
 	case "json":
 		handler = slog.NewJSONHandler(os.Stdout, opts)
 	case "text":
 		handler = slog.NewTextHandler(os.Stdout, opts)
 	default:
-		return nil, fmt.Errorf("unsupported log format: %s", cfg.Format)
+		return nil, fmt.Errorf("unsupported log format: %s", logFormat)
 	}
 
-	// 创建 logger
 	logger := slog.New(handler)
 
 	logger.Info("Logger initialized",
-		slog.String("level", cfg.Level),
-		slog.String("format", cfg.Format),
+		slog.String("level", logLevel),
+		slog.String("format", logFormat),
 	)
 
 	return logger, nil

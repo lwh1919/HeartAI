@@ -6,7 +6,10 @@ import (
 	"time"
 
 	"demo/internal/pipeline"
-	"demo/internal/providers/mock"
+	asrmock "demo/internal/pipeline/asr/mock"
+	llmmock "demo/internal/pipeline/llm/mock"
+	ttsmock "demo/internal/pipeline/tts/mock"
+	vlmmock "demo/internal/pipeline/vlm/mock"
 	demowebsocket "demo/internal/websocket"
 
 	"github.com/gorilla/websocket"
@@ -55,12 +58,12 @@ func (s *Server) handleWebSocket(c echo.Context) error {
 	// 启动心跳
 	conn.StartHeartbeat()
 
-	// TODO: 从数据库加载角色配置并创建 Providers
-	// 这里使用 Mock Providers
-	asr := mock.NewMockASRProvider()
-	llm := mock.NewMockLLMProvider()
-	tts := mock.NewMockTTSProvider()
-	vlm := mock.NewMockVLMProvider()
+	// TODO: 从数据库加载角色配置并创建 Clients
+	// 这里使用 Mock Clients
+	asr := asrmock.NewMockASRClient()
+	llm := llmmock.NewMockLLMClient()
+	tts := ttsmock.NewMockTTSClient()
+	vlm := vlmmock.NewMockVLMClient()
 
 	// 创建 Pipeline Context
 	pipelineCtx := pipeline.NewConnectionContext(
@@ -74,8 +77,8 @@ func (s *Server) handleWebSocket(c echo.Context) error {
 	)
 	defer pipelineCtx.Cancel()
 
-	// 创建 Pipeline
-	pipelineInstance := pipeline.NewPipeline(pipelineCtx)
+	// 创建 Pipeline（需要 reqID）
+	pipelineInstance := pipeline.NewPipeline(pipelineCtx, connID)
 
 	// 消息处理循环
 	for {
@@ -97,7 +100,8 @@ func (s *Server) handleWebSocket(c echo.Context) error {
 
 			// 异步处理 Pipeline
 			go func() {
-				if err := pipelineInstance.ProcessAudio(pipelineCtx.Context(), message); err != nil {
+				audioChan, err := pipelineInstance.ProcessAudio(pipelineCtx.Context(), message)
+				if err != nil {
 					s.logger.Error("Pipeline processing failed", "error", err)
 
 					// 发送错误消息给客户端
@@ -109,6 +113,15 @@ func (s *Server) handleWebSocket(c echo.Context) error {
 						},
 					}
 					conn.WriteJSON(errMsg)
+					return
+				}
+
+				// 消费音频流并发送给客户端
+				for audioData := range audioChan {
+					if err := conn.WriteMessage(websocket.BinaryMessage, audioData); err != nil {
+						s.logger.Error("Failed to send audio", "error", err)
+						break
+					}
 				}
 			}()
 

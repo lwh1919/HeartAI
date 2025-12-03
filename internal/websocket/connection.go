@@ -120,6 +120,22 @@ func (c *Connection) WriteJSON(v interface{}) error {
 	return nil
 }
 
+// WriteMessage 发送消息（线程安全）
+func (c *Connection) WriteMessage(messageType int, data []byte) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.ws == nil {
+		return fmt.Errorf("websocket connection not established")
+	}
+
+	if err := c.ws.WriteMessage(messageType, data); err != nil {
+		return fmt.Errorf("failed to write message: %w", err)
+	}
+
+	return nil
+}
+
 // ReadMessage 读取消息
 func (c *Connection) ReadMessage() (int, []byte, error) {
 	if c.ws == nil {

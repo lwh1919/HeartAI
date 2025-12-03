@@ -15,11 +15,11 @@ type ConnectionContext struct {
 	connID string
 	logger *slog.Logger
 
-	// Provider 实例（连接级复用）
-	asr interfaces.ASRProvider
-	llm interfaces.LLMProvider
-	tts interfaces.TTSProvider
-	vlm interfaces.VLMProvider
+	// Client 实例（连接级复用）
+	asr interfaces.ASRClient
+	llm interfaces.LLMClient
+	tts interfaces.TTSClient
+	vlm interfaces.VLMClient
 }
 
 // NewConnectionContext 创建连接上下文
@@ -27,10 +27,10 @@ func NewConnectionContext(
 	ctx context.Context,
 	connID string,
 	logger *slog.Logger,
-	asr interfaces.ASRProvider,
-	llm interfaces.LLMProvider,
-	tts interfaces.TTSProvider,
-	vlm interfaces.VLMProvider,
+	asr interfaces.ASRClient,
+	llm interfaces.LLMClient,
+	tts interfaces.TTSClient,
+	vlm interfaces.VLMClient,
 ) *ConnectionContext {
 	ctxWithCancel, cancel := context.WithCancel(ctx)
 
@@ -69,22 +69,22 @@ func (c *ConnectionContext) GetLogger() *slog.Logger {
 	return c.logger
 }
 
-// GetASR 获取 ASR Provider
-func (c *ConnectionContext) GetASR() interfaces.ASRProvider {
+// GetASR 获取 ASR Client
+func (c *ConnectionContext) GetASR() interfaces.ASRClient {
 	return c.asr
 }
 
-// GetLLM 获取 LLM Provider
-func (c *ConnectionContext) GetLLM() interfaces.LLMProvider {
+// GetLLM 获取 LLM Client
+func (c *ConnectionContext) GetLLM() interfaces.LLMClient {
 	return c.llm
 }
 
-// GetTTS 获取 TTS Provider
-func (c *ConnectionContext) GetTTS() interfaces.TTSProvider {
+// GetTTS 获取 TTS Client
+func (c *ConnectionContext) GetTTS() interfaces.TTSClient {
 	return c.tts
 }
 
-// GetVLM 获取 VLM Provider
-func (c *ConnectionContext) GetVLM() interfaces.VLMProvider {
+// GetVLM 获取 VLM Client
+func (c *ConnectionContext) GetVLM() interfaces.VLMClient {
 	return c.vlm
 }

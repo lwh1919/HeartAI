@@ -1,3 +1,6 @@
+# Environment
+.env
+
 # Binaries
 demo-server
 *.exe
@@ -43,3 +46,5 @@ temp/
 
 *.md
 
+# Test data
+testdata/
