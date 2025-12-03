@@ -61,7 +61,7 @@ func (s *Server) handleWebSocket(c echo.Context) error {
 	// TODO: 从数据库加载角色配置并创建 Clients
 	// 这里使用 Mock Clients
 	asr := asrmock.NewMockASRClient()
-	llm := llmmock.NewMockLLMClient()
+	llm := llmmock.NewMockLLMClient(s.logger)
 	tts := ttsmock.NewMockTTSClient()
 	vlm := vlmmock.NewMockVLMClient()
 

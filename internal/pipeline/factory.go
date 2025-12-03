@@ -28,11 +28,8 @@ func NewClientFactory(logger *slog.Logger, providerType string) (*ClientFactory,
 		logger: logger,
 	}
 
-	// 使用工厂模式创建 ASR 客户端
-	asrClient, err := asr.NewASRClient(asr.NewASRClientParams{
-		ProviderType: providerType,
-		Logger:       logger,
-	})
+	// 创建 ASR 客户端（根据 ASR_PROVIDER 环境变量）
+	asrClient, err := asr.NewASRClient(logger)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create ASR client: %w", err)
 	}
@@ -40,7 +37,7 @@ func NewClientFactory(logger *slog.Logger, providerType string) (*ClientFactory,
 
 	// TODO: 使用工厂模式创建 LLM 客户端
 	// llmClient, err := llm.NewLLMClient(llm.NewLLMClientParams{...})
-	factory.llmClient = llmMock.NewMockLLMClient()
+	factory.llmClient = llmMock.NewMockLLMClient(logger)
 
 	// TODO: 使用工厂模式创建 TTS 客户端
 	// ttsClient, err := tts.NewTTSClient(tts.NewTTSClientParams{...})

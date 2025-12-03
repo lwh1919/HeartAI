@@ -26,12 +26,20 @@ type QwenASRClient struct {
 // 客户端实例可以被多个请求并发复用
 func NewQwenASRClient(logger *slog.Logger) *QwenASRClient {
 	return &QwenASRClient{
-		apiURL: os.Getenv("QWEN_ASR_URL"),
+		apiURL: getEnvOrDefault("QWEN_ASR_API_URL", "https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation"),
 		apiKey: os.Getenv("QWEN_API_KEY"),
-		model:  os.Getenv("QWEN_ASR_MODEL"),
+		model:  getEnvOrDefault("QWEN_ASR_MODEL", "qwen3-asr-flash"),
 		logger: logger,
 		client: &http.Client{Timeout: 180 * time.Second},
 	}
+}
+
+// getEnvOrDefault 获取环境变量，如果不存在则返回默认值
+func getEnvOrDefault(key, defaultValue string) string {
+	if value := os.Getenv(key); value != "" {
+		return value
+	}
+	return defaultValue
 }
 
 // SendAudio 发送音频 URL 进行识别（并发安全）

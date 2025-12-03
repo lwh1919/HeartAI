@@ -2,22 +2,27 @@ package mock
 
 import (
 	"context"
-	"fmt"
+	"demo/internal/pipeline/interfaces"
+	"log/slog"
 	"time"
 
-	"demo/internal/pipeline/interfaces"
+	"github.com/openai/openai-go"
 )
 
-// MockLLMClient Mock 大语言模型实现
+// MockLLMClient Mock LLM 实现（有状态）
 type MockLLMClient struct {
-	interfaces.BaseLLMClient
-	ctx   context.Context
-	reqID string
+	ctx      context.Context
+	reqID    string
+	logger   *slog.Logger
+	messages []openai.ChatCompletionMessageParamUnion
 }
 
 // NewMockLLMClient 创建 Mock LLM Client
-func NewMockLLMClient() *MockLLMClient {
-	return &MockLLMClient{}
+func NewMockLLMClient(logger *slog.Logger) *MockLLMClient {
+	return &MockLLMClient{
+		logger:   logger,
+		messages: []openai.ChatCompletionMessageParamUnion{},
+	}
 }
 
 // Init 初始化客户端
@@ -25,75 +30,71 @@ func (c *MockLLMClient) Init(params interfaces.LLMClientParams) {
 	c.ctx = params.Ctx
 	c.reqID = params.ReqID
 
-	// 添加系统提示词
-	if params.SystemPrompt != "" {
-		c.AppendMessage("system", params.SystemPrompt)
-	}
+	// 添加 system prompt
+	c.messages = append(c.messages, openai.SystemMessage(params.SystemPrompt))
 }
 
-// SendMessage 模拟 LLM 对话（流式响应）
-func (c *MockLLMClient) SendMessage(message interfaces.Message, responseChan chan interfaces.LLMResponse) {
+// SendMessage 模拟流式响应
+func (c *MockLLMClient) SendMessage(
+	message openai.ChatCompletionMessageParamUnion,
+	responseChan chan interfaces.LLMResponse,
+) {
 	go func() {
 		defer close(responseChan)
 
-		// 将用户消息添加到历史
-		c.AppendMessages([]interfaces.Message{message})
+		// 模拟延迟
+		time.Sleep(100 * time.Millisecond)
 
-		// 模拟的响应内容（分块发送）
-		chunks := []string{
-			"你好！",
-			"我收到了",
-			"你的消息：",
-			fmt.Sprintf("'%s'。", message.Content),
-			"这是一个",
-			"模拟响应。",
+		// 检查打断
+		select {
+		case <-c.ctx.Done():
+			responseChan <- interfaces.LLMResponse{Error: c.ctx.Err()}
+			return
+		default:
 		}
 
-		var fullText string
-		for _, chunk := range chunks {
-			select {
-			case <-c.ctx.Done():
-				responseChan <- interfaces.LLMResponse{
-					Error: c.ctx.Err(),
-					Type:  interfaces.LLMResponseTypeDelta,
-				}
-				return
-			case <-time.After(200 * time.Millisecond): // 模拟延迟
-				fullText += chunk
-				responseChan <- interfaces.LLMResponse{
-					Message: chunk,
-					Type:    interfaces.LLMResponseTypeDelta,
-				}
+		// 模拟流式输出
+		mockResponse := "这是模拟的 LLM 响应。"
+		for _, char := range mockResponse {
+			responseChan <- interfaces.LLMResponse{
+				Message: string(char),
+				Type:    interfaces.LLMResponseTypeDelta,
 			}
+			time.Sleep(50 * time.Millisecond)
 		}
 
-		// 发送完成信号
-		responseChan <- interfaces.LLMResponse{
-			Message: fullText,
-			Type:    interfaces.LLMResponseTypeComplete,
-		}
-
-		// 将助手响应添加到历史
-		c.AppendMessage("assistant", fullText)
+		// 保存到历史
+		c.messages = append(c.messages,
+			message,
+			openai.AssistantMessage(mockResponse),
+		)
 	}()
 }
 
-// ProviderName 返回 Provider 名称
-func (c *MockLLMClient) ProviderName() string {
-	return "mock"
-}
-
-// Messages 返回对话历史
-func (c *MockLLMClient) Messages() []interfaces.Message {
-	return c.GetMessages()
-}
-
 // AppendMessages 批量添加消息
-func (c *MockLLMClient) AppendMessages(messages []interfaces.Message) {
-	c.BaseLLMClient.AppendMessages(messages)
+func (c *MockLLMClient) AppendMessages(messages []openai.ChatCompletionMessageParamUnion) {
+	c.messages = append(c.messages, messages...)
+}
+
+// Messages 返回历史
+func (c *MockLLMClient) Messages() []openai.ChatCompletionMessageParamUnion {
+	return c.messages
 }
 
 // FilterMessages 过滤消息
-func (c *MockLLMClient) FilterMessages(filterFunc func(message interfaces.Message, index int) bool) {
-	c.BaseLLMClient.FilterMessages(filterFunc)
+func (c *MockLLMClient) FilterMessages(
+	filterFunc func(message openai.ChatCompletionMessageParamUnion, index int) bool,
+) {
+	filtered := make([]openai.ChatCompletionMessageParamUnion, 0, len(c.messages))
+	for i, msg := range c.messages {
+		if filterFunc(msg, i) {
+			filtered = append(filtered, msg)
+		}
+	}
+	c.messages = filtered
+}
+
+// ProviderName 返回名称
+func (c *MockLLMClient) ProviderName() string {
+	return "mock"
 }

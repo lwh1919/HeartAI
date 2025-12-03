@@ -209,7 +209,7 @@ func (s *CharacterService) LoadProviders(ctx context.Context, char *ent.Characte
 
 	return &Providers{
 		ASR: asrmock.NewMockASRClient(),
-		LLM: llmmock.NewMockLLMClient(),
+		LLM: llmmock.NewMockLLMClient(s.logger),
 		TTS: ttsmock.NewMockTTSClient(),
 		VLM: vlmmock.NewMockVLMClient(),
 	}, nil

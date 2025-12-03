@@ -1,12 +1,10 @@
 package interfaces
 
-import "context"
+import (
+	"context"
 
-// Message LLM 消息结构
-type Message struct {
-	Role    string `json:"role"`    // "system", "user", "assistant"
-	Content string `json:"content"` // 消息内容
-}
+	"github.com/openai/openai-go"
+)
 
 // LLMClientParams LLM 客户端初始化参数
 type LLMClientParams struct {
@@ -30,54 +28,24 @@ type LLMResponse struct {
 	Type    LLMResponseType // 响应类型
 }
 
-// LLMClient 大语言模型客户端接口
+// LLMClient 大语言模型客户端接口（使用 OpenAI SDK 类型）
 type LLMClient interface {
 	// Init 初始化客户端（每个连接调用一次）
 	Init(params LLMClientParams)
 
 	// AppendMessages 批量添加消息到历史
-	AppendMessages(messages []Message)
+	AppendMessages(messages []openai.ChatCompletionMessageParamUnion)
 
 	// SendMessage 发送消息并获取流式响应
 	// responseChan 将接收流式响应，客户端负责关闭 channel
-	SendMessage(message Message, responseChan chan LLMResponse)
+	SendMessage(message openai.ChatCompletionMessageParamUnion, responseChan chan LLMResponse)
 
 	// ProviderName 返回 Provider 名称
 	ProviderName() string
 
 	// Messages 返回当前对话历史
-	Messages() []Message
+	Messages() []openai.ChatCompletionMessageParamUnion
 
 	// FilterMessages 过滤消息历史（用于控制上下文长度）
-	FilterMessages(filterFunc func(message Message, index int) bool)
-}
-
-// BaseLLMClient 提供历史消息管理的基础实现
-type BaseLLMClient struct {
-	messages []Message
-}
-
-func (b *BaseLLMClient) AppendMessage(role, content string) {
-	b.messages = append(b.messages, Message{
-		Role:    role,
-		Content: content,
-	})
-}
-
-func (b *BaseLLMClient) AppendMessages(messages []Message) {
-	b.messages = append(b.messages, messages...)
-}
-
-func (b *BaseLLMClient) GetMessages() []Message {
-	return b.messages
-}
-
-func (b *BaseLLMClient) FilterMessages(filterFunc func(message Message, index int) bool) {
-	filtered := make([]Message, 0, len(b.messages))
-	for i, msg := range b.messages {
-		if filterFunc(msg, i) {
-			filtered = append(filtered, msg)
-		}
-	}
-	b.messages = filtered
+	FilterMessages(filterFunc func(message openai.ChatCompletionMessageParamUnion, index int) bool)
 }
