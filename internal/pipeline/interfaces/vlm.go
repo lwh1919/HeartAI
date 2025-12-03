@@ -21,7 +21,7 @@ type VLMClient interface {
 	Init(params VLMClientParams)
 
 	// AnalyzeImage 分析图像并返回描述
-	AnalyzeImage(imageData []byte) (VLMResponse, error)
+	AnalyzeImage(imageDataUrl string) (VLMResponse, error)
 
 	// ProviderName 返回 Provider 名称
 	ProviderName() string

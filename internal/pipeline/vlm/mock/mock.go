@@ -28,7 +28,7 @@ func (c *MockVLMClient) Init(params interfaces.VLMClientParams) {
 }
 
 // AnalyzeImage 模拟图像分析
-func (c *MockVLMClient) AnalyzeImage(imageData []byte) (interfaces.VLMResponse, error) {
+func (c *MockVLMClient) AnalyzeImage(imageURL string) (interfaces.VLMResponse, error) {
 	// 模拟处理延迟
 	select {
 	case <-time.After(300 * time.Millisecond):
@@ -39,7 +39,7 @@ func (c *MockVLMClient) AnalyzeImage(imageData []byte) (interfaces.VLMResponse, 
 	}
 
 	// 返回模拟的视觉描述
-	description := fmt.Sprintf("图像分析结果：\n用户表情：微笑\n用户外观：穿着休闲装\n用户动作：坐着\n环境：室内办公环境\n图像大小：%d 字节", len(imageData))
+	description := fmt.Sprintf("图像分析结果（来自 %s）：\n用户表情：微笑\n用户外观：穿着休闲装\n用户动作：坐着\n环境：室内办公环境", imageURL)
 
 	return interfaces.VLMResponse{
 		Description: description,

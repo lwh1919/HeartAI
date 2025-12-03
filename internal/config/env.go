@@ -32,6 +32,11 @@ func LoadEnvFile(filepath string) error {
 		key := strings.TrimSpace(parts[0])
 		value := strings.TrimSpace(parts[1])
 
+		// 处理行内注释（去掉 # 及之后的内容）
+		if idx := strings.Index(value, "#"); idx != -1 {
+			value = strings.TrimSpace(value[:idx])
+		}
+
 		// 只有当环境变量未设置时才设置
 		if os.Getenv(key) == "" {
 			os.Setenv(key, value)

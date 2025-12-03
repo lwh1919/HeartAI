@@ -1,41 +1,39 @@
 package tts
 
 import (
+	"fmt"
 	"log/slog"
+	"os"
 
 	"demo/internal/pipeline/interfaces"
 	"demo/internal/pipeline/tts/doubao"
 	"demo/internal/pipeline/tts/mock"
 )
 
-// NewTTSClientFromProviderParams TTS 客户端工厂创建参数
-type NewTTSClientFromProviderParams struct {
-	ProviderType string
-	Logger       *slog.Logger
-}
-
-// NewTTSClientFromProvider 根据 ProviderType 创建 TTS 客户端实例（工厂函数）
-func NewTTSClientFromProvider(params NewTTSClientFromProviderParams) (*TTSClient, error) {
-	var baseTTSClient interfaces.BaseTTSClient
-	var providerName string
-
-	switch params.ProviderType {
-	case "doubao":
-		baseTTSClient = doubao.NewDoubaoTTSClient()
-		providerName = "doubao"
-	case "mock":
-		baseTTSClient = mock.NewMockTTSClient()
-		providerName = "mock"
-	default:
-		params.Logger.Warn("Unsupported TTS provider type, using mock client",
-			slog.String("provider_type", params.ProviderType))
-		baseTTSClient = mock.NewMockTTSClient()
-		providerName = "mock"
+// NewTTSClient 创建 TTS 客户端（根据环境变量 TTS_PROVIDER 选择）
+func NewTTSClient(logger *slog.Logger) (interfaces.TTSClient, error) {
+	providerType := os.Getenv("TTS_PROVIDER")
+	if providerType == "" {
+		providerType = "doubao" // 默认使用 Doubao
 	}
 
-	return NewTTSClient(NewTTSClientParams{
+	logger.Info("Creating TTS client",
+		slog.String("provider", providerType))
+
+	var baseTTSClient interfaces.BaseTTSClient
+
+	switch providerType {
+	case "doubao":
+		baseTTSClient = doubao.NewDoubaoTTSClient()
+	case "mock":
+		baseTTSClient = mock.NewMockTTSClient()
+	default:
+		return nil, fmt.Errorf("unsupported TTS provider: %s", providerType)
+	}
+
+	return newTTSClientWrapper(newTTSClientWrapperParams{
 		BaseTTSClient: baseTTSClient,
-		Logger:        params.Logger,
-		Name:          providerName,
+		Logger:        logger,
+		Name:          providerType,
 	}), nil
 }

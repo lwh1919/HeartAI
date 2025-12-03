@@ -81,24 +81,14 @@ func (c *QwenVLMClient) Init(params interfaces.VLMClientParams) {
 }
 
 // AnalyzeImage 分析图像并返回描述（HTTP 请求，无状态，可复用客户端）
-func (c *QwenVLMClient) AnalyzeImage(imageData []byte) (interfaces.VLMResponse, error) {
+func (c *QwenVLMClient) AnalyzeImage(imageURL string) (interfaces.VLMResponse, error) {
 	ctx, cancel := context.WithTimeout(c.ctx, vlmRequestTimeout)
 	defer cancel()
 
 	startTime := time.Now()
 
-	// 1. 上传图像到 COS 获取 URL（Qwen3-VL 推荐使用 URL）
-	imageURL, err := c.uploadImageToCOS(imageData)
-	if err != nil {
-		c.logger.ErrorContext(ctx, "Failed to upload image to COS",
-			slog.String("req_id", c.reqID),
-			slog.String("error", err.Error()))
-		return interfaces.VLMResponse{Error: err}, err
-	}
-
 	c.logger.InfoContext(ctx, "VLM analyzing image",
 		slog.String("req_id", c.reqID),
-		slog.Int("image_size_bytes", len(imageData)),
 		slog.String("image_url", imageURL),
 		slog.String("model", c.model))
 
@@ -149,28 +139,6 @@ func (c *QwenVLMClient) AnalyzeImage(imageData []byte) (interfaces.VLMResponse, 
 		slog.Int64("duration_ms", duration.Milliseconds()))
 
 	return interfaces.VLMResponse{Description: description}, nil
-}
-
-// uploadImageToCOS 上传图像到 COS 并返回公网 URL
-func (c *QwenVLMClient) uploadImageToCOS(imageData []byte) (string, error) {
-	if c.cosClient == nil {
-		return "", fmt.Errorf("COS client not initialized")
-	}
-
-	// 生成文件名（按日期分目录）
-	fileName := fmt.Sprintf("vlm/%s/%s.jpg", time.Now().Format("2006-01-02"), c.reqID)
-
-	// 上传到 COS
-	imageURL, err := c.cosClient.UploadImage(c.ctx, imageData, fileName)
-	if err != nil {
-		return "", fmt.Errorf("upload to COS failed: %w", err)
-	}
-
-	c.logger.DebugContext(c.ctx, "Image uploaded to COS",
-		slog.String("req_id", c.reqID),
-		slog.String("url", imageURL))
-
-	return imageURL, nil
 }
 
 // ProviderName 返回 Provider 名称

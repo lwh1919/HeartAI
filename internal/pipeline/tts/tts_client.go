@@ -26,15 +26,15 @@ type TTSClient struct {
 	logger *slog.Logger
 }
 
-// NewTTSClientParams TTS 客户端创建参数
-type NewTTSClientParams struct {
+// newTTSClientWrapperParams TTS 客户端创建参数（内部使用）
+type newTTSClientWrapperParams struct {
 	BaseTTSClient interfaces.BaseTTSClient
 	Logger        *slog.Logger
 	Name          string // Provider 名称（用于日志）
 }
 
-// NewTTSClient 创建 TTS 客户端
-func NewTTSClient(params NewTTSClientParams) *TTSClient {
+// newTTSClientWrapper 创建 TTS 客户端（内部工厂方法）
+func newTTSClientWrapper(params newTTSClientWrapperParams) *TTSClient {
 	return &TTSClient{
 		client:      params.BaseTTSClient,
 		isConnected: false,

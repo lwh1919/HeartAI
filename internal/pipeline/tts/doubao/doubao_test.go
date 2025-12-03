@@ -39,11 +39,8 @@ func TestDoubaoTTSClient_Synthesize(t *testing.T) {
 		return
 	}
 
-	// 创建 TTS 客户端
-	client, err := tts.NewTTSClientFromProvider(tts.NewTTSClientFromProviderParams{
-		ProviderType: "doubao",
-		Logger:       logger,
-	})
+	// 创建 TTS 客户端（从环境变量读取 TTS_PROVIDER）
+	client, err := tts.NewTTSClient(logger)
 	require.NoError(t, err)
 	require.NotNil(t, client)
 

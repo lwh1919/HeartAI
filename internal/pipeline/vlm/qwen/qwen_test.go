@@ -42,11 +42,10 @@ func TestQwenVLMClient_AnalyzeImage(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, client)
 
-	// 读取测试图片
-	imageData, err := os.ReadFile("/Users/lwhhhhh/godev/gotest/workspace/input/2162a8793943946f14fcbac9f6de2cd0.jpg")
-	if err != nil {
-		t.Skipf("Test image not found: %v", err)
-		return
+	// 使用测试图片 URL（从环境变量或使用默认值）
+	imageURL := os.Getenv("TEST_IMAGE_URL")
+	if imageURL == "" {
+		t.Fail()
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
@@ -59,8 +58,8 @@ func TestQwenVLMClient_AnalyzeImage(t *testing.T) {
 		Prompt: "用一句话描述图片中的人物表情、穿着、肢体语言和周遭环境",
 	})
 
-	// 分析图像（内部会自动上传到 COS）
-	response, err := client.AnalyzeImage(imageData)
+	// 分析图像（传入 URL）
+	response, err := client.AnalyzeImage(imageURL)
 	require.NoError(t, err)
 	require.NoError(t, response.Error)
 	require.NotEmpty(t, response.Description, "Should receive image description")

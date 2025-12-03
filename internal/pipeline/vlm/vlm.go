@@ -19,11 +19,7 @@ func NewVLMClient(logger *slog.Logger) (interfaces.VLMClient, error) {
 	switch providerType {
 	case "qwen":
 		return qwen.NewQwenVLMClient(logger)
-	case "mock":
-		return mock.NewMockVLMClient(), nil
 	default:
-		logger.Warn("Unsupported VLM provider type, using mock client",
-			slog.String("provider_type", providerType))
-		return mock.NewMockVLMClient(), nil
+		return mock.NewMockVLMClient(),nil
 	}
 }
