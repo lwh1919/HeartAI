@@ -1,0 +1,153 @@
+syntax = "proto3";
+
+package demo.v1;
+
+option go_package = "demo/api/generated/demo/v1;demov1";
+
+import "buf/validate/validate.proto";
+
+// ========================================
+// 消息类型枚举
+// ========================================
+
+enum MessageType {
+  MESSAGE_TYPE_UNSPECIFIED = 0;
+  
+  // 通用消息
+  MESSAGE_TYPE_ERROR = 1;
+  MESSAGE_TYPE_PROGRESS = 2;
+  
+  // ===== 服务端 → 客户端 =====
+  MESSAGE_TYPE_SERVER_RESPONSE_START = 1000;      // 响应开始
+  MESSAGE_TYPE_SERVER_RESPONSE_END = 1001;        // 响应结束
+  MESSAGE_TYPE_SERVER_RESPONSE_TEXT = 1002;       // LLM 文本流
+  MESSAGE_TYPE_SERVER_RESPONSE_AUDIO = 1003;      // TTS 音频流
+  MESSAGE_TYPE_SERVER_RESPONSE_ASR_RESULT = 1005; // ASR 识别结果
+  
+  // ===== 客户端 → 服务端 =====
+  MESSAGE_TYPE_CLIENT_SPEECH_START = 2000;        // 开始说话（按下按钮）
+  MESSAGE_TYPE_CLIENT_SPEECH_END = 2001;          // 结束说话（松开按钮）
+  MESSAGE_TYPE_CLIENT_TEXT_INPUT = 2004;          // 文本输入
+  MESSAGE_TYPE_CLIENT_SESSION_START = 2005;       // 会话开始
+  MESSAGE_TYPE_CLIENT_SESSION_END = 2006;         // 会话结束
+}
+
+// ========================================
+// 顶层消息容器
+// ========================================
+
+message Message {
+  MessageType type = 1;
+  string request_id = 2;
+  
+  oneof data {
+    // 客户端消息
+    ClientSpeechStartData client_speech_start = 10;
+    ClientSpeechEndData client_speech_end = 11;
+    ClientTextInputData client_text_input = 12;
+    ClientSessionStartData client_session_start = 13;
+    ClientSessionEndData client_session_end = 14;
+    
+    // 服务端消息
+    ServerResponseStartData server_response_start = 20;
+    ServerResponseEndData server_response_end = 21;
+    ServerASRResultData server_asr_result = 22;
+    ServerTextData server_text = 23;
+    ServerAudioData server_audio = 24;
+    ServerErrorData server_error = 25;
+    ProgressInfo progress = 26;
+  }
+}
+
+// ========================================
+// 客户端消息数据（使用 URL）
+// ========================================
+
+// 用户按下录音按钮（用于打断）
+message ClientSpeechStartData {
+  string req_id = 1 [(buf.validate.field).string.min_len = 1];
+  // 可选：图像 URL（用于视觉上下文）
+  optional string image_url = 2 [(buf.validate.field).string.uri = true];
+}
+
+// 用户松开录音按钮（触发处理）
+message ClientSpeechEndData {
+  string req_id = 1 [(buf.validate.field).string.min_len = 1];
+  // 必需：音频文件 URL（前端已上传到 COS）
+  string audio_url = 2 [(buf.validate.field).string.uri = true];
+}
+
+// 文本输入
+message ClientTextInputData {
+  string req_id = 1 [(buf.validate.field).string.min_len = 1];
+  string text = 2 [(buf.validate.field).string.min_len = 1];
+  // 可选：图像 URL
+  optional string image_url = 3 [(buf.validate.field).string.uri = true];
+}
+
+// 会话开始
+message ClientSessionStartData {
+  string req_id = 1 [(buf.validate.field).string.min_len = 1];
+  string character_id = 2 [(buf.validate.field).string.uuid = true];
+  optional string client_language = 3;
+  optional string client_timezone = 4;
+  optional string client_user_agent = 5;
+}
+
+// 会话结束
+message ClientSessionEndData {
+  string req_id = 1 [(buf.validate.field).string.min_len = 1];
+}
+
+// ========================================
+// 服务端消息数据
+// ========================================
+
+// 响应开始
+message ServerResponseStartData {
+  string req_id = 1;
+  string message = 2;
+}
+
+// 响应结束
+message ServerResponseEndData {
+  string req_id = 1;
+  string message = 2;
+}
+
+// ASR 识别结果
+message ServerASRResultData {
+  string req_id = 1;
+  string asr_text = 2;
+}
+
+// LLM 文本流
+message ServerTextData {
+  string req_id = 1;
+  string text = 2;
+  bool is_last = 3;
+}
+
+// TTS 音频流
+message ServerAudioData {
+  string req_id = 1;
+  bytes audio = 2;
+  bool is_last = 3;
+  int32 sample_rate = 4; // 音频采样率
+}
+
+// 错误消息
+message ServerErrorData {
+  string req_id = 1;
+  string code = 2;
+  string message = 3;
+  map<string, string> details = 4;
+}
+
+// 进度信息
+message ProgressInfo {
+  string req_id = 1;
+  string message = 2;
+  float progress = 3; // 0.0 ~ 1.0
+}
+

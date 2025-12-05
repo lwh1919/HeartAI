@@ -19,10 +19,9 @@ type DeepSeekLLMClient struct {
 	reqID  string
 	logger *slog.Logger
 
-	apiURL         string
-	apiKey         string
-	model          string
-	enableThinking bool // 是否启用思考模式
+	apiURL string
+	apiKey string
+	model  string
 
 	client *openai.Client
 
@@ -88,14 +87,7 @@ func (c *DeepSeekLLMClient) SendMessage(
 			Temperature: openai.Float(0.7),
 		}
 
-		// 如果启用思考模式，添加 thinking 参数
-		if c.enableThinking {
-			// 注意：OpenAI SDK 不直接支持 thinking 参数，需要通过 extra_body
-			// 但 Go SDK 的 extra_body 支持有限，所以使用 deepseek-reasoner 模型
-			c.logger.Debug("Thinking mode enabled",
-				slog.String("req_id", c.reqID),
-				slog.String("model", c.model))
-		}
+		// 注意：思考模式通过使用 deepseek-reasoner 模型自动启用，无需额外配置
 
 		// 创建流式请求
 		stream := c.client.Chat.Completions.NewStreaming(c.ctx, params)

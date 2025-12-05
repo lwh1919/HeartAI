@@ -15,11 +15,10 @@ import (
 )
 
 type Pipeline struct {
-	reqID   string
-	ctx     context.Context    // 请求级 Context
-	connCtx *ConnectionContext // 连接级 Context
+	reqID string
+	ctx   context.Context // 请求级 Context
 
-	// AI 客户端（从 ConnectionContext 获取，连接级单例）
+	// AI 客户端（引用，不拥有）
 	asrClient interfaces.ASRClient
 	llmClient interfaces.LLMClient
 	ttsClient interfaces.TTSClient
@@ -46,28 +45,29 @@ type PipelineResponse struct {
 }
 
 type NewPipelineParams struct {
-	Context           context.Context
-	ConnectionContext *ConnectionContext
-	Logger            *slog.Logger
-	ReqID             string
+	Context   context.Context // Request-level context
+	ReqID     string
+	ASRClient interfaces.ASRClient
+	LLMClient interfaces.LLMClient
+	TTSClient interfaces.TTSClient
+	VLMClient interfaces.VLMClient
+	Logger    *slog.Logger
 }
 
 func NewPipeline(params NewPipelineParams) (*Pipeline, error) {
 	return &Pipeline{
 		reqID:     params.ReqID,
 		ctx:       params.Context,
-		connCtx:   params.ConnectionContext,
-		asrClient: params.ConnectionContext.GetASR(),
-		llmClient: params.ConnectionContext.GetLLM(),
-		ttsClient: params.ConnectionContext.GetTTS(),
-		vlmClient: params.ConnectionContext.GetVLM(),
+		asrClient: params.ASRClient,
+		llmClient: params.LLMClient,
+		ttsClient: params.TTSClient,
+		vlmClient: params.VLMClient,
 		logger:    params.Logger.With(slog.String("req_id", params.ReqID)),
 	}, nil
 }
 
 func (p *Pipeline) StartWithAudio(inputAudioUrl string, imageUrl string, pipelineResponseChan chan<- PipelineResponse) {
-
-	defer close(pipelineResponseChan)
+	// 注意：channel 由 Processor 负责关闭，这里不要 close
 
 	ttsReadyChan := make(chan bool)
 	ttsResponseChan := make(chan interfaces.TTSResponse)
@@ -81,7 +81,7 @@ func (p *Pipeline) StartWithAudio(inputAudioUrl string, imageUrl string, pipelin
 	}
 
 	startTime := time.Now()
-	asrResult, err := p.asrClient.SendAudio(p.connCtx.Context(), p.connCtx.GetConnID(), inputAudioUrl)
+	asrResult, err := p.asrClient.SendAudio(p.ctx, p.reqID, inputAudioUrl)
 	if err != nil {
 		pipelineResponseChan <- PipelineResponse{
 			ReqID: p.reqID,
@@ -99,7 +99,7 @@ func (p *Pipeline) StartWithAudio(inputAudioUrl string, imageUrl string, pipelin
 	duration := time.Since(startTime)
 	//TODO: 引入gokit包装模式的中间件
 	p.logger.InfoContext(
-		p.connCtx.Context(),
+		p.ctx,
 		"ASR completed",
 		slog.String("req_id", p.reqID),
 		slog.String("result", asrResult),
@@ -107,7 +107,7 @@ func (p *Pipeline) StartWithAudio(inputAudioUrl string, imageUrl string, pipelin
 	)
 
 	select {
-	case <-p.connCtx.Context().Done():
+	case <-p.ctx.Done():
 		return
 	default:
 	}
@@ -127,6 +127,40 @@ func (p *Pipeline) StartWithAudio(inputAudioUrl string, imageUrl string, pipelin
 	wg.Wait()
 }
 
+// StartWithText 从文本输入开始 Pipeline（跳过 ASR）
+func (p *Pipeline) StartWithText(message openai.ChatCompletionMessageParamUnion, imageUrl string, pipelineResponseChan chan<- PipelineResponse) {
+	// 注意：channel 由 Processor 负责关闭，这里不要 close
+
+	ttsReadyChan := make(chan bool)
+	ttsResponseChan := make(chan interfaces.TTSResponse)
+
+	go p.ttsClient.Connect(ttsResponseChan, ttsReadyChan)
+
+	// 启动 VLM（如果有图像）
+	if !lo.IsNil(p.vlmClient) && imageUrl != "" {
+		go p.startVLMAsync(imageUrl)
+	}
+
+	select {
+	case <-p.ctx.Done():
+		return
+	default:
+	}
+
+	llmResponseChan := make(chan interfaces.LLMResponse)
+	p.llmClient.SendMessage(message, llmResponseChan)
+
+	var wg conc.WaitGroup
+	wg.Go(func() {
+		p.consumeLLMResponse(llmResponseChan, pipelineResponseChan, ttsReadyChan)
+	})
+	wg.Go(func() {
+		p.consumeTTSResponse(ttsResponseChan, pipelineResponseChan)
+	})
+
+	wg.Wait()
+}
+
 func (p *Pipeline) consumeLLMResponse(
 	llmResponseChan <-chan interfaces.LLMResponse,
 	pipelineResponseChan chan<- PipelineResponse,
@@ -134,15 +168,15 @@ func (p *Pipeline) consumeLLMResponse(
 ) {
 	defer func() {
 		if err := p.ttsClient.Finish(); err != nil {
-			p.logger.ErrorContext(p.connCtx.Context(), "Failed to finish TTS",
+			p.logger.ErrorContext(p.ctx, "Failed to finish TTS",
 				slog.String("error", err.Error()))
 		}
 	}()
 
 	// 等待 TTS 连接就绪
-	p.logger.InfoContext(p.connCtx.Context(), "等待 TTS 连接...")
+	p.logger.InfoContext(p.ctx, "等待 TTS 连接...")
 	<-ttsReadyChan
-	p.logger.InfoContext(p.connCtx.Context(), "TTS 连接成功")
+	p.logger.InfoContext(p.ctx, "TTS 连接成功")
 
 	haveResponse := false
 	fullResponse := ""
@@ -154,7 +188,7 @@ func (p *Pipeline) consumeLLMResponse(
 			return
 		case llmResponse, ok := <-llmResponseChan:
 			if !ok {
-				p.logger.InfoContext(p.connCtx.Context(), "LLM response completed",
+				p.logger.InfoContext(p.ctx, "LLM response completed",
 					slog.String("full_response", fullResponse))
 				return
 			}
@@ -170,7 +204,7 @@ func (p *Pipeline) consumeLLMResponse(
 			// 记录首 Token 延迟
 			if !haveResponse {
 				haveResponse = true
-				p.logger.InfoContext(p.connCtx.Context(), "LLM first token received",
+				p.logger.InfoContext(p.ctx, "LLM first token received",
 					slog.Int64("delay_ms", time.Since(llmStartTime).Milliseconds()))
 			}
 
@@ -215,7 +249,7 @@ func (p *Pipeline) consumeTTSResponse(
 					ReqID: p.reqID,
 					Error: ttsResponse.Error,
 				}
-				p.logger.ErrorContext(p.connCtx.Context(), "TTS error",
+				p.logger.ErrorContext(p.ctx, "TTS error",
 					slog.String("error", ttsResponse.Error.Error()))
 				return
 			}
@@ -255,11 +289,10 @@ func (p *Pipeline) startVLMAsync(imageUrl string) {
 		return
 	}
 
-	// 使用连接级 Context（而非请求级），让 VLM 能跑完
-	vlmCtx := p.connCtx.Context()
-
+	// 使用请求级 Context
+	// 注意：如果需要 VLM 在 Pipeline 结束后继续运行，需要在调用层传入连接级 Context
 	p.vlmClient.Init(interfaces.VLMClientParams{
-		ReqCtx: vlmCtx,
+		ReqCtx: p.ctx,
 		ReqID:  p.reqID,
 		Prompt: "用一句话描述用户表情、形象/穿着、肢体语言和周遭环境",
 	})
@@ -269,7 +302,7 @@ func (p *Pipeline) startVLMAsync(imageUrl string) {
 	duration := time.Since(startTime)
 
 	if err != nil {
-		p.logger.WarnContext(vlmCtx, "VLM analysis failed",
+		p.logger.WarnContext(p.ctx, "VLM analysis failed",
 			slog.String("error", err.Error()),
 			slog.Int64("duration_ms", duration.Milliseconds()))
 		return
@@ -281,7 +314,7 @@ func (p *Pipeline) startVLMAsync(imageUrl string) {
 	// 将 VLM 结果作为 AssistantMessage 注入对话历史
 	p.addVLMContextToHistory(response.Description)
 
-	p.logger.InfoContext(vlmCtx, "VLM result appended to messages",
+	p.logger.InfoContext(p.ctx, "VLM result appended to messages",
 		slog.String("description", response.Description),
 		slog.Int64("duration_ms", duration.Milliseconds()))
 }
@@ -304,7 +337,7 @@ func (p *Pipeline) cleanupPreviousVisionMessages() {
 func (p *Pipeline) addVLMContextToHistory(vlmDescription string) {
 	contextMessage := visionPrefix + vlmDescription
 
-	p.logger.InfoContext(p.connCtx.Context(),
+	p.logger.InfoContext(p.ctx,
 		"Adding VLM context as AssistantMessage",
 		slog.String("context", contextMessage))
 

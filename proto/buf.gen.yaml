@@ -1,0 +1,20 @@
+version: v2
+plugins:
+  # Generate Go protobuf code
+  - remote: buf.build/protocolbuffers/go
+    out: ../api/generated
+    opt:
+      - paths=source_relative
+  
+  # Generate Go gRPC code (optional, for future expansion)
+  - remote: buf.build/grpc/go
+    out: ../api/generated
+    opt:
+      - paths=source_relative
+  
+  # Generate validation code
+  - remote: buf.build/bufbuild/validate-go
+    out: ../api/generated
+    opt:
+      - paths=source_relative
+

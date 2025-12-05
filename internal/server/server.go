@@ -5,9 +5,10 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"demo/ent"
-	"demo/internal/websocket"
+	"demo/internal/models/characters"
 
 	"github.com/labstack/echo/v4"
 	"github.com/labstack/echo/v4/middleware"
@@ -15,12 +16,12 @@ import (
 
 // Server HTTP 服务器
 type Server struct {
-	echo      *echo.Echo
-	host      string
-	port      int
-	logger    *slog.Logger
-	wsManager *websocket.Manager
-	db        *ent.Client
+	echo           *echo.Echo
+	host           string
+	port           int
+	logger         *slog.Logger
+	characterModel *characters.CharacterModel
+	shutdownChan   chan struct{} // 用于通知所有 WebSocket 连接优雅关闭
 }
 
 // NewServer 创建服务器实例
@@ -28,7 +29,6 @@ func NewServer(
 	host string,
 	port int,
 	logger *slog.Logger,
-	wsManager *websocket.Manager,
 	db *ent.Client,
 ) *Server {
 	e := echo.New()
@@ -62,13 +62,16 @@ func NewServer(
 		}
 	})
 
+	// 创建数据访问层（Model 层）
+	characterModel := characters.NewCharacterModel(db)
+
 	return &Server{
-		echo:      e,
-		host:      host,
-		port:      port,
-		logger:    logger,
-		wsManager: wsManager,
-		db:        db,
+		echo:           e,
+		host:           host,
+		port:           port,
+		logger:         logger,
+		characterModel: characterModel,
+		shutdownChan:   make(chan struct{}),
 	}
 }
 
@@ -104,8 +107,16 @@ func (s *Server) Start() error {
 func (s *Server) Shutdown(ctx context.Context) error {
 	s.logger.Info("Shutting down HTTP server")
 
-	// 关闭所有 WebSocket 连接
-	s.wsManager.CloseAll()
+	// 通知所有 WebSocket 连接开始关闭
+	// TODO(distributed): 分布式场景下，可以通过以下方式管理连接：
+	// 1. Redis PubSub: 发布关闭事件到所有实例
+	// 2. etcd Watch: 监听服务状态变化
+	// 3. 服务网格: 使用 Istio/Linkerd 的优雅下线机制
+	// 4. 连接注册表: 使用 Redis/etcd 存储活跃连接，支持跨实例查询
+	close(s.shutdownChan)
+
+	// 给连接一些时间完成清理
+	time.Sleep(1 * time.Second)
 
 	// 关闭 HTTP 服务器
 	if err := s.echo.Shutdown(ctx); err != nil {

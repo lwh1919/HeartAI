@@ -2,14 +2,14 @@ package server
 
 import (
 	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
-	"demo/internal/pipeline"
-	asrmock "demo/internal/pipeline/asr/mock"
-	llmmock "demo/internal/pipeline/llm/mock"
-	ttsmock "demo/internal/pipeline/tts/mock"
-	vlmmock "demo/internal/pipeline/vlm/mock"
+	demov1 "demo/api/generated/demo/v1"
+	"demo/internal/realtime/common"
+	"demo/internal/realtime/connection"
+	"demo/internal/realtime/processor"
 	demowebsocket "demo/internal/websocket"
 
 	"github.com/gorilla/websocket"
@@ -25,6 +25,12 @@ var upgrader = websocket.Upgrader{
 	},
 }
 
+// wsMessage WebSocket 消息包装（用于 channel 传递）
+type wsMessage struct {
+	Message *demov1.Message
+	Error   error
+}
+
 // handleHealth 健康检查
 func (s *Server) handleHealth(c echo.Context) error {
 	return c.JSON(http.StatusOK, map[string]interface{}{
@@ -36,84 +42,206 @@ func (s *Server) handleHealth(c echo.Context) error {
 
 // handleWebSocket 处理 WebSocket 连接
 func (s *Server) handleWebSocket(c echo.Context) error {
-	// 生成连接 ID
+	// 1. 生成连接 ID
 	connID := fmt.Sprintf("conn_%d", time.Now().UnixNano())
 
-	s.logger.Info("New WebSocket connection request", "conn_id", connID)
+	s.logger.Info("New WebSocket connection request",
+		slog.String("conn_id", connID))
 
-	// 升级为 WebSocket 连接
+	// 2. 升级为 WebSocket 连接
 	ws, err := upgrader.Upgrade(c.Response(), c.Request(), nil)
 	if err != nil {
-		s.logger.Error("Failed to upgrade to WebSocket", "error", err)
+		s.logger.Error("Failed to upgrade to WebSocket",
+			slog.String("error", err.Error()))
 		return err
 	}
 
-	// 创建 Connection 对象
+	// 3. 创建 Connection 对象（Layer 1）
 	conn := demowebsocket.NewConnection(ws, connID, s.logger)
-
-	// 注册连接
-	s.wsManager.Register(conn)
-	defer s.wsManager.Unregister(connID)
 
 	// 启动心跳
 	conn.StartHeartbeat()
 
-	// TODO: 从数据库加载角色配置并创建 Clients
-	// 这里使用 Mock Clients
-	asr := asrmock.NewMockASRClient()
-	llm := llmmock.NewMockLLMClient(s.logger)
-	tts := ttsmock.NewMockTTSClient()
-	vlm := vlmmock.NewMockVLMClient()
-
-	// 创建 Pipeline Context
-	pipelineCtx := pipeline.NewConnectionContext(
+	// 4. 创建 ConnectionContext（Layer 2）
+	// 注意：c.Request().Context() 会在 HTTP server shutdown 时自动取消
+	// 这是 Echo 框架提供的优雅关闭机制，不需要额外的 shutdownChan
+	connCtx := common.NewConnectionContext(
 		c.Request().Context(),
-		connID,
+		conn,
 		s.logger,
-		asr,
-		llm,
-		tts,
-		vlm,
 	)
-	defer pipelineCtx.Cancel()
+	// 注意：不使用 defer Cancel()，Cancel() 只在事件循环中调用（参考 backend-ng）
 
-	// 创建 Pipeline（需要 reqID）
-	// TODO: 等 AI 基建完成后使用
-	// pipelineInstance := pipeline.NewPipeline(pipelineCtx, connID)
+	// 5. 创建 ConnectionHandler（Layer 3）
+	handler := connection.NewConnectionHandler(connection.NewConnectionHandlerParams{
+		Logger:         s.logger,
+		CharacterModel: s.characterModel,
+	})
 
-	// 消息处理循环
-	for {
-		// 读取客户端消息
-		messageType, message, err := conn.ReadMessage()
-		if err != nil {
-			if conn.IsNormalClose(err) {
-				s.logger.Info("WebSocket connection closed normally", "conn_id", connID)
-			} else {
-				s.logger.Error("WebSocket read error", "conn_id", connID, "error", err)
+	// 6. 创建 Pipeline Processor（Layer 4）
+	messageProcessor := processor.NewProcessor(connCtx, processor.NewProcessorParams{
+		Handler: handler,
+		Logger:  s.logger,
+	})
+
+	// 7. 启动消息读取 goroutine
+	// 参考 backend-ng 双 goroutine 模式：读取和处理分离
+	s.logger.Info("Starting message reader goroutine",
+		slog.String("conn_id", connID))
+
+	// 记录连接开始时间，用于统计连接持续时间
+	connectionStartTime := time.Now()
+
+	// 创建消息 channel（缓冲区 2，避免阻塞）
+	wsMessageChan := make(chan wsMessage, 2)
+
+	// WebSocket 读取 goroutine
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				s.logger.Error("WebSocket reader goroutine panicked",
+					slog.String("conn_id", connID),
+					slog.Any("panic", r))
 			}
-			break
+		}()
+
+		for {
+			// 读取 Protobuf 消息
+			msg, err := conn.ReadProtoMessage()
+
+			// 发送到主循环
+			select {
+			case wsMessageChan <- wsMessage{Message: msg, Error: err}:
+			case <-connCtx.Context().Done():
+				// Context 取消，停止读取
+				s.logger.Info("WebSocket reader stopped (context cancelled)",
+					slog.String("conn_id", connID))
+				return
+			}
+
+			// 如果读取出错，停止
+			if err != nil {
+				return
+			}
 		}
+	}()
 
-		// 只处理二进制消息（音频数据）或文本消息（JSON）
-		if messageType == websocket.BinaryMessage {
-			// TODO: 处理音频数据 - 等待完整的 AI 基建完成后再实现
-			s.logger.Debug("Received audio data", "conn_id", connID, "size", len(message))
+	// 8. 主循环（参考 backend-ng 的三路 select 设计）
+	// 统一监听三个事件源：
+	// - connCtx.Context().Done()：HTTP server shutdown 触发
+	// - wsMessageChan：WebSocket 消息
+	// - connCtx.ReportChan()：错误和关闭事件
+	s.logger.Info("Starting main event loop",
+		slog.String("conn_id", connID))
 
-			// 示例：直接测试 ASR
-			// go func() {
-			//     ctx := pipelineCtx.Context()
-			//     pipelineInstance.InitClients(ctx)
-			//     asr := pipelineInstance.GetASR()
-			//     text, _ := asr.SendAudio(message)
-			//     s.logger.Info("ASR result", "text", text)
-			// }()
+	for {
+		select {
+		case <-connCtx.Context().Done():
+			// HTTP server shutdown 或 context 被取消
+			s.logger.Info("Connection context cancelled (server shutdown)",
+				slog.String("conn_id", connID))
 
-		} else if messageType == websocket.TextMessage {
-			// TODO: 处理 JSON 消息（如 audio_start, audio_end, image_data 等）
-			s.logger.Debug("Received text message", "conn_id", connID, "message", string(message))
+			// 报告关闭事件（触发清理）
+			connCtx.Report(&common.ReportClose{
+				Error: connCtx.Context().Err(),
+			})
+			// 继续到下一次循环，由 ReportClose 处理清理
+
+		case wsMsg := <-wsMessageChan:
+			// WebSocket 消息或错误
+			if wsMsg.Error != nil {
+				// 读取错误（连接关闭或异常）
+				if conn.IsNormalClose(wsMsg.Error) {
+					s.logger.Info("WebSocket connection closed normally",
+						slog.String("conn_id", connID))
+				} else {
+					s.logger.Error("WebSocket read error",
+						slog.String("conn_id", connID),
+						slog.String("error", wsMsg.Error.Error()))
+				}
+
+				// 报告关闭事件
+				connCtx.Report(&common.ReportClose{Error: wsMsg.Error})
+				// 继续到下一次循环，由 ReportClose 处理清理
+
+			} else {
+				// 处理消息
+				if err := messageProcessor.HandleMessage(connCtx, wsMsg.Message); err != nil {
+					s.logger.Error("Failed to handle message",
+						slog.String("conn_id", connID),
+						slog.String("type", wsMsg.Message.Type.String()),
+						slog.String("error", err.Error()))
+
+					// 发送错误消息给客户端
+					errorMsg := &demov1.Message{
+						Type:      demov1.MessageType_MESSAGE_TYPE_ERROR,
+						RequestId: wsMsg.Message.RequestId,
+						Data: &demov1.Message_ServerError{
+							ServerError: &demov1.ServerErrorData{
+								ReqId:   wsMsg.Message.RequestId,
+								Code:    "message_handler_error",
+								Message: err.Error(),
+							},
+						},
+					}
+					if sendErr := conn.SendProtoMessage(errorMsg); sendErr != nil {
+						s.logger.Error("Failed to send error message",
+							slog.String("error", sendErr.Error()))
+					}
+
+					// 非致命错误，继续处理下一条消息
+				}
+			}
+
+		case report := <-connCtx.ReportChan():
+			// 事件报告（错误或关闭）
+			// 这是唯一的清理路径
+			switch report := report.(type) {
+			case *common.ReportClose:
+				// 连接关闭（正常或异常）
+				durationSeconds := time.Since(connectionStartTime).Seconds()
+				s.logger.Info("WebSocket connection closed",
+					slog.String("conn_id", connID),
+					slog.String("event_type", "connection_closed"),
+					slog.Float64("connection_duration_seconds", durationSeconds),
+					slog.String("error", report.Error.Error()))
+
+				// 清理资源（唯一的 Cancel() 调用点）
+				// 注意：Cancel() 可能返回 "websocket: close sent" 错误（正常），忽略即可
+				_ = connCtx.Cancel()
+
+				return nil
+
+			case *common.ReportError:
+				// 处理严重错误（需要关闭连接）
+				s.logger.Error("ReportError received",
+					slog.String("conn_id", connID),
+					slog.String("error", report.Error.Error()))
+
+				// 发送错误消息到客户端
+				errorMsg := &demov1.Message{
+					Type:      demov1.MessageType_MESSAGE_TYPE_ERROR,
+					RequestId: "",
+					Data: &demov1.Message_ServerError{
+						ServerError: &demov1.ServerErrorData{
+							ReqId:   "",
+							Code:    "internal_error",
+							Message: report.Error.Error(),
+						},
+					},
+				}
+				_ = conn.SendProtoMessage(errorMsg) // 忽略错误，连接可能已断开
+
+				// 清理资源（唯一的 Cancel() 调用点）
+				// 注意：Cancel() 可能返回 "websocket: close sent" 错误（正常），忽略即可
+				_ = connCtx.Cancel()
+
+				return report.Error
+
+			default:
+				s.logger.Warn("Unknown report type received",
+					slog.String("conn_id", connID))
+			}
 		}
 	}
-
-	s.logger.Info("WebSocket handler exited", "conn_id", connID)
-	return nil
 }

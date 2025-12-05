@@ -20,6 +20,6 @@ func NewVLMClient(logger *slog.Logger) (interfaces.VLMClient, error) {
 	case "qwen":
 		return qwen.NewQwenVLMClient(logger)
 	default:
-		return mock.NewMockVLMClient(),nil
+		return mock.NewMockVLMClient(), nil
 	}
 }

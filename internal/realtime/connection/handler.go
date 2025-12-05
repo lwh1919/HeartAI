@@ -1,0 +1,155 @@
+package connection
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+
+	"demo/ent"
+	"demo/internal/models/characters"
+	"demo/internal/pipeline/asr"
+	"demo/internal/pipeline/interfaces"
+	"demo/internal/pipeline/llm"
+	"demo/internal/pipeline/tts"
+	"demo/internal/pipeline/vlm"
+
+	"github.com/google/uuid"
+)
+
+// ConnectionHandler 管理连接级资源（AI Clients、角色配置）
+// 生命周期：角色加载后创建 → 连接关闭销毁
+type ConnectionHandler struct {
+	// AI Clients（连接级复用）
+	asrClient interfaces.ASRClient
+	llmClient interfaces.LLMClient
+	ttsClient interfaces.TTSClient
+	vlmClient interfaces.VLMClient
+
+	// 角色配置
+	character *ent.Character
+	userID    uuid.UUID
+
+	// 数据访问层
+	characterModel *characters.CharacterModel
+
+	logger *slog.Logger
+}
+
+// NewConnectionHandlerParams 创建参数
+type NewConnectionHandlerParams struct {
+	Logger         *slog.Logger
+	CharacterModel *characters.CharacterModel
+}
+
+// NewConnectionHandler 创建连接处理器
+func NewConnectionHandler(params NewConnectionHandlerParams) *ConnectionHandler {
+	return &ConnectionHandler{
+		logger:         params.Logger,
+		characterModel: params.CharacterModel,
+	}
+}
+
+// LoadCharacter 加载角色并初始化 AI Clients
+func (h *ConnectionHandler) LoadCharacter(ctx context.Context, characterID string) error {
+	// 解析 UUID
+	charUUID, err := uuid.Parse(characterID)
+	if err != nil {
+		return fmt.Errorf("invalid character ID: %w", err)
+	}
+
+	// 通过 Model 层加载角色（自动处理软删除过滤）
+	character, err := h.characterModel.Get(ctx, charUUID)
+	if err != nil {
+		return fmt.Errorf("failed to load character: %w", err)
+	}
+
+	h.character = character
+
+	// 创建 AI Clients（从环境变量）
+	h.asrClient, err = asr.NewASRClient(h.logger)
+	if err != nil {
+		return fmt.Errorf("failed to create ASR client: %w", err)
+	}
+
+	h.llmClient, err = llm.NewLLMClient(h.logger)
+	if err != nil {
+		return fmt.Errorf("failed to create LLM client: %w", err)
+	}
+
+	h.ttsClient, err = tts.NewTTSClient(h.logger)
+	if err != nil {
+		return fmt.Errorf("failed to create TTS client: %w", err)
+	}
+
+	h.vlmClient, err = vlm.NewVLMClient(h.logger)
+	if err != nil {
+		return fmt.Errorf("failed to create VLM client: %w", err)
+	}
+
+	h.logger.Info("Character loaded and AI clients initialized",
+		slog.String("character_id", characterID),
+		slog.String("character_name", character.Name))
+
+	return nil
+}
+
+// InitClients 初始化 AI Clients（TTS 和 LLM 需要连接级初始化）
+func (h *ConnectionHandler) InitClients(ctx context.Context, connID string) error {
+	// 初始化 TTS
+	h.ttsClient.Init(interfaces.TTSClientParams{
+		Ctx:   ctx,
+		ReqID: connID,
+	})
+
+	// 初始化 LLM（使用角色的 system prompt）
+	systemPrompt := "你是一个友好的AI助手。"
+	if h.character != nil && h.character.SystemPrompt != "" {
+		systemPrompt = h.character.SystemPrompt
+	}
+
+	h.llmClient.Init(interfaces.LLMClientParams{
+		Ctx:          ctx,
+		SystemPrompt: systemPrompt,
+		ReqID:        connID,
+	})
+
+	h.logger.Info("AI clients initialized",
+		slog.String("conn_id", connID))
+
+	return nil
+}
+
+// GetASRClient 获取 ASR 客户端
+func (h *ConnectionHandler) GetASRClient() interfaces.ASRClient {
+	return h.asrClient
+}
+
+// GetLLMClient 获取 LLM 客户端
+func (h *ConnectionHandler) GetLLMClient() interfaces.LLMClient {
+	return h.llmClient
+}
+
+// GetTTSClient 获取 TTS 客户端
+func (h *ConnectionHandler) GetTTSClient() interfaces.TTSClient {
+	return h.ttsClient
+}
+
+// GetVLMClient 获取 VLM 客户端
+func (h *ConnectionHandler) GetVLMClient() interfaces.VLMClient {
+	return h.vlmClient
+}
+
+// GetCharacter 获取角色
+func (h *ConnectionHandler) GetCharacter() *ent.Character {
+	return h.character
+}
+
+// GetUserID 获取用户 ID
+func (h *ConnectionHandler) GetUserID() uuid.UUID {
+	return h.userID
+}
+
+// SetUserID 设置用户 ID
+func (h *ConnectionHandler) SetUserID(userID uuid.UUID) {
+	h.userID = userID
+}
