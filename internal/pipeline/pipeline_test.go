@@ -64,14 +64,16 @@ func TestPipeline_RealIntegration(t *testing.T) {
 	})
 
 	// 创建 Pipeline
+	// 注意：测试环境也需要传递 ConnectionContext（用于 VLM）
 	pipeline, err := NewPipeline(NewPipelineParams{
-		Context:   reqCtx,
-		ReqID:     "vlm-test-req",
-		ASRClient: asrClient,
-		LLMClient: llmClient,
-		TTSClient: ttsClient,
-		VLMClient: vlmClient,
-		Logger:    logger,
+		Context:           reqCtx, // Request 级别
+		ConnectionContext: reqCtx, // 测试环境使用同一个 context
+		ReqID:             "vlm-test-req",
+		ASRClient:         asrClient,
+		LLMClient:         llmClient,
+		TTSClient:         ttsClient,
+		VLMClient:         vlmClient,
+		Logger:            logger,
 	})
 	require.NoError(t, err)
 
@@ -90,7 +92,7 @@ func TestPipeline_RealIntegration(t *testing.T) {
 	go pipeline.StartWithAudio(testAudioURL, testImageURL, responseChan)
 
 	// 收集响应
-	timeout := time.After(60 * time.Second)
+	timeout := time.After(15 * time.Second)
 	startTime := time.Now()
 
 	var asrText string
@@ -101,6 +103,7 @@ func TestPipeline_RealIntegration(t *testing.T) {
 		select {
 		case resp, ok := <-responseChan:
 			if !ok {
+				// Channel 关闭，退出循环
 				goto DONE
 			}
 
@@ -119,6 +122,10 @@ func TestPipeline_RealIntegration(t *testing.T) {
 					audioChunks++
 					t.Logf("🔊 Audio chunk #%d: %d bytes (is_last=%v)",
 						audioChunks, len(resp.Audio), resp.IsLast)
+					// 检查 IsLast 标志，TTS 完成后退出
+					if resp.IsLast {
+						goto DONE
+					}
 				}
 			}
 

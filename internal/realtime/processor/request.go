@@ -113,6 +113,11 @@ func (p *PipelineMessageProcessor) onClientSpeechEnd(ctx *common.ConnectionConte
 	reqID := data.GetReqId()
 	audioURL := data.GetAudioUrl()
 
+	// 验证音频 URL
+	if audioURL == "" {
+		return p.sendError(ctx, reqID, "invalid_audio", "音频 URL 不能为空")
+	}
+
 	p.mu.Lock()
 	imageURL := p.currentImageURL
 	p.mu.Unlock()
@@ -121,6 +126,11 @@ func (p *PipelineMessageProcessor) onClientSpeechEnd(ctx *common.ConnectionConte
 		slog.String("req_id", reqID),
 		slog.String("audio_url", audioURL),
 		slog.String("image_url", imageURL))
+
+	// 防御性检查：确保 AI Clients 已初始化
+	if p.handler.GetTTSClient() == nil || p.handler.GetLLMClient() == nil || p.handler.GetASRClient() == nil {
+		return p.sendError(ctx, reqID, "session_not_ready", "AI clients not initialized. Please send SESSION_START first.")
+	}
 
 	// 检查并清理旧 Pipeline
 	p.mu.Lock()
@@ -143,10 +153,20 @@ func (p *PipelineMessageProcessor) onClientSpeechEnd(ctx *common.ConnectionConte
 	}
 
 	// 启动 Pipeline 处理（使用 URL）
-	go p.pipelineStartAudio(ctx, audioURL, imageURL)
+	// 参考 backend-ng/internal/realtime/servers/pipeline/connection.go:103
+	ctx.WaitGroupAdd()
+	go func() {
+		defer ctx.WaitGroupDone()
+		p.pipelineStartAudio(ctx, audioURL, imageURL)
+	}()
 
 	// 启动响应消费
-	go p.pipelineProcessResponse(ctx)
+	// 参考 backend-ng/internal/realtime/servers/pipeline/request.go:92-95
+	ctx.WaitGroupAdd()
+	go func() {
+		defer ctx.WaitGroupDone()
+		p.pipelineProcessResponse(ctx)
+	}()
 
 	p.logger.InfoContext(ctx.Context(), "Pipeline started successfully")
 
@@ -159,10 +179,20 @@ func (p *PipelineMessageProcessor) onClientTextInput(ctx *common.ConnectionConte
 	text := data.GetText()
 	imageURL := data.GetImageUrl()
 
+	// 验证文本输入
+	if text == "" {
+		return p.sendError(ctx, reqID, "invalid_text", "文本内容不能为空")
+	}
+
 	p.logger.InfoContext(ctx.Context(), "Client text input",
 		slog.String("req_id", reqID),
 		slog.String("text", text),
 		slog.String("image_url", imageURL))
+
+	// 防御性检查：确保 AI Clients 已初始化
+	if p.handler.GetTTSClient() == nil || p.handler.GetLLMClient() == nil || p.handler.GetASRClient() == nil {
+		return p.sendError(ctx, reqID, "session_not_ready", "AI clients not initialized. Please send SESSION_START first.")
+	}
 
 	// 检查并清理旧 Pipeline
 	p.mu.Lock()
@@ -186,10 +216,18 @@ func (p *PipelineMessageProcessor) onClientTextInput(ctx *common.ConnectionConte
 
 	// 启动 Pipeline 处理（文本输入）
 	userMessage := openai.UserMessage(text)
-	go p.pipelineStartText(ctx, userMessage, imageURL)
+	ctx.WaitGroupAdd()
+	go func() {
+		defer ctx.WaitGroupDone()
+		p.pipelineStartText(ctx, userMessage, imageURL)
+	}()
 
 	// 启动响应消费
-	go p.pipelineProcessResponse(ctx)
+	ctx.WaitGroupAdd()
+	go func() {
+		defer ctx.WaitGroupDone()
+		p.pipelineProcessResponse(ctx)
+	}()
 
 	p.logger.InfoContext(ctx.Context(), "Text input pipeline started successfully")
 

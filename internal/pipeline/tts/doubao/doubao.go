@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
 
+	"demo/internal/config"
 	"demo/internal/pipeline/interfaces"
 
 	"github.com/google/uuid"
@@ -44,13 +44,14 @@ type DoubaoTTSClient struct {
 }
 
 // NewDoubaoTTSClient 创建豆包 TTS 客户端（从环境变量读取配置）
+// 使用统一的 config 包读取环境变量
 func NewDoubaoTTSClient() *DoubaoTTSClient {
 	return &DoubaoTTSClient{
-		appKey:     os.Getenv("DOUBAO_APP_KEY"),
-		accessKey:  os.Getenv("DOUBAO_API_KEY"),
-		speaker:    os.Getenv("DOUBAO_SPEAKER"),
-		resourceId: getEnvOrDefault("DOUBAO_RESOURCE_ID", "seed-tts-1.0"),
-		apiUrl:     getEnvOrDefault("DOUBAO_WSS_URL", "wss://openspeech.bytedance.com/api/v3/tts/bidirection"),
+		appKey:     config.GetEnv("DOUBAO_APP_KEY", ""),
+		accessKey:  config.GetEnv("DOUBAO_API_KEY", ""),
+		speaker:    config.GetEnv("DOUBAO_SPEAKER", ""),
+		resourceId: config.GetEnv("DOUBAO_RESOURCE_ID", "seed-tts-1.0"),
+		apiUrl:     config.GetEnv("DOUBAO_WSS_URL", "wss://openspeech.bytedance.com/api/v3/tts/bidirection"),
 
 		pitchRate:  0, // 默认音高
 		speechRate: 0, // 默认语速
@@ -322,12 +323,4 @@ func (c *DoubaoTTSClient) ReceiveMessage(message []byte, writeMessage func([]byt
 	}
 
 	return nil, false, nil
-}
-
-// getEnvOrDefault 获取环境变量或返回默认值
-func getEnvOrDefault(key, defaultValue string) string {
-	if value := os.Getenv(key); value != "" {
-		return value
-	}
-	return defaultValue
 }

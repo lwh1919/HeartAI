@@ -3,6 +3,7 @@ package pipeline
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"time"
@@ -15,14 +16,18 @@ import (
 )
 
 type Pipeline struct {
-	reqID string
-	ctx   context.Context // 请求级 Context
+	reqID   string
+	ctx     context.Context // 请求级 Context
+	connCtx context.Context // 连接级 Context（用于 VLM 等长时间操作）
 
 	// AI 客户端（引用，不拥有）
 	asrClient interfaces.ASRClient
 	llmClient interfaces.LLMClient
 	ttsClient interfaces.TTSClient
 	vlmClient interfaces.VLMClient
+
+	// 音频验证器
+	audioValidator *AudioValidator
 
 	logger *slog.Logger
 }
@@ -45,37 +50,53 @@ type PipelineResponse struct {
 }
 
 type NewPipelineParams struct {
-	Context   context.Context // Request-level context
-	ReqID     string
-	ASRClient interfaces.ASRClient
-	LLMClient interfaces.LLMClient
-	TTSClient interfaces.TTSClient
-	VLMClient interfaces.VLMClient
-	Logger    *slog.Logger
+	Context           context.Context // Request-level context
+	ConnectionContext context.Context // Connection-level context (for VLM)
+	ReqID             string
+	ASRClient         interfaces.ASRClient
+	LLMClient         interfaces.LLMClient
+	TTSClient         interfaces.TTSClient
+	VLMClient         interfaces.VLMClient
+	Logger            *slog.Logger
 }
 
 func NewPipeline(params NewPipelineParams) (*Pipeline, error) {
+	connCtx := params.ConnectionContext
+	logger := params.Logger.With(slog.String("req_id", params.ReqID))
 	return &Pipeline{
-		reqID:     params.ReqID,
-		ctx:       params.Context,
-		asrClient: params.ASRClient,
-		llmClient: params.LLMClient,
-		ttsClient: params.TTSClient,
-		vlmClient: params.VLMClient,
-		logger:    params.Logger.With(slog.String("req_id", params.ReqID)),
+		reqID:          params.ReqID,
+		ctx:            params.Context,
+		connCtx:        connCtx,
+		asrClient:      params.ASRClient,
+		llmClient:      params.LLMClient,
+		ttsClient:      params.TTSClient,
+		vlmClient:      params.VLMClient,
+		audioValidator: NewAudioValidator(logger), // 初始化音频验证器
+		logger:         logger,
 	}, nil
 }
 
 func (p *Pipeline) StartWithAudio(inputAudioUrl string, imageUrl string, pipelineResponseChan chan<- PipelineResponse) {
 	// 注意：channel 由 Processor 负责关闭，这里不要 close
 
+	// ✅ 1. 验证音频文件（在编排层统一处理）
+	if err := p.audioValidator.ValidateAudioURL(p.ctx, p.reqID, inputAudioUrl); err != nil {
+		p.logger.WarnContext(p.ctx, "音频文件验证失败",
+			slog.String("audio_url", inputAudioUrl),
+			slog.String("error", err.Error()))
+		pipelineResponseChan <- PipelineResponse{
+			ReqID: p.reqID,
+			Error: fmt.Errorf("音频文件验证失败: %w", err),
+		}
+		return
+	}
+
 	ttsReadyChan := make(chan bool)
 	ttsResponseChan := make(chan interfaces.TTSResponse)
 
 	go p.ttsClient.Connect(ttsResponseChan, ttsReadyChan)
 
-	// ⚠️ 使用 ConnectionContext 而不是 Pipeline Context
-	// 这样即使 Pipeline 结束了，VLM 也能继续运行完成
+	// 启动 VLM 异步分析（使用连接级 Context）
 	if !lo.IsNil(p.vlmClient) && imageUrl != "" {
 		go p.startVLMAsync(imageUrl)
 	}
@@ -289,10 +310,11 @@ func (p *Pipeline) startVLMAsync(imageUrl string) {
 		return
 	}
 
-	// 使用请求级 Context
-	// 注意：如果需要 VLM 在 Pipeline 结束后继续运行，需要在调用层传入连接级 Context
+	// ✅ 使用连接级 Context，允许 VLM 在请求被打断后继续完成
+	// 参考 backend-ng: VLM 分析通常需要 3-5 秒，不应该被用户打断中止
+	// VLM 结果会被添加到 LLM 的对话历史中，后续请求仍然可以使用
 	p.vlmClient.Init(interfaces.VLMClientParams{
-		ReqCtx: p.ctx,
+		ReqCtx: p.connCtx, // 使用连接级 Context
 		ReqID:  p.reqID,
 		Prompt: "用一句话描述用户表情、形象/穿着、肢体语言和周遭环境",
 	})

@@ -10,18 +10,8 @@ import (
 )
 
 // pipelineProcessResponse 消费 Pipeline 响应并分发到客户端
-// 参考 backend-ng/internal/realtime/servers/pipeline/response.go
+// 参考 backend-ng/internal/realtime/servers/pipeline/request.go:441-453
 func (p *PipelineMessageProcessor) pipelineProcessResponse(ctx *common.ConnectionContext) {
-	defer func() {
-		if r := recover(); r != nil {
-			p.logger.Error("Pipeline response processor panicked",
-				slog.Any("panic", r))
-			// 报告严重错误
-			ctx.Report(&common.ReportError{
-				Error: fmt.Errorf("pipeline response processor panicked: %v", r),
-			})
-		}
-	}()
 
 	p.mu.RLock()
 	responseCh := p.pipelineResponseCh

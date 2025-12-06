@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 
 	"demo/internal/pipeline/interfaces"
 
@@ -13,12 +14,13 @@ import (
 )
 
 // TTSClient TTS 客户端上层封装（WebSocket 管理，并发安全）
+// 参考 backend-ng 使用 atomic.Bool 避免数据竞争
 type TTSClient struct {
 	ctx          context.Context
 	reqID        string
-	isConnected  bool
+	isConnected  atomic.Bool // 使用 atomic.Bool 保证并发安全（参考 backend-ng/internal/realtime/servers/pipeline/connection.go:94）
 	responseChan chan interfaces.TTSResponse
-	mu           sync.Mutex // 保护 conn 和 isConnected
+	mu           sync.Mutex // 保护 conn
 	client       interfaces.BaseTTSClient
 	conn         *websocket.Conn
 	name         string
@@ -35,12 +37,13 @@ type newTTSClientWrapperParams struct {
 
 // newTTSClientWrapper 创建 TTS 客户端（内部工厂方法）
 func newTTSClientWrapper(params newTTSClientWrapperParams) *TTSClient {
-	return &TTSClient{
-		client:      params.BaseTTSClient,
-		isConnected: false,
-		logger:      params.Logger,
-		name:        params.Name,
+	client := &TTSClient{
+		client: params.BaseTTSClient,
+		logger: params.Logger,
+		name:   params.Name,
 	}
+	// atomic.Bool 默认为 false，无需显式设置
+	return client
 }
 
 // Init 初始化客户端（每个连接调用一次）
@@ -87,7 +90,7 @@ func (c *TTSClient) Connect(responseChan chan interfaces.TTSResponse, ready chan
 	}
 
 	c.conn = conn
-	c.isConnected = true
+	c.isConnected.Store(true) // 原子操作设置连接状态
 
 	c.logger.Info("Connected to TTS client",
 		slog.String("req_id", c.reqID),
@@ -119,15 +122,18 @@ func (c *TTSClient) Connect(responseChan chan interfaces.TTSResponse, ready chan
 
 	// 监听 context 取消
 	go func() {
-		select {
-		case <-c.ctx.Done():
-			err := c.Finish()
-			if err != nil {
-				c.logger.Error("Failed to finish TTS", slog.String("error", err.Error()))
-			}
+		<-c.ctx.Done()
 
-			c.closeConnection()
+		// 只在连接仍然活跃时才发送 Finish 消息
+		if c.isConnected.Load() {
+			if err := c.Finish(); err != nil {
+				// 连接可能已经被 loopReceive 关闭，这是正常的
+				c.logger.Debug("TTS finish message not sent (connection already closed)",
+					slog.String("req_id", c.reqID))
+			}
 		}
+
+		c.closeConnection()
 	}()
 
 	// 通知连接就绪（成功）
@@ -137,10 +143,11 @@ func (c *TTSClient) Connect(responseChan chan interfaces.TTSResponse, ready chan
 
 // loopReceive 持续接收 TTS 响应
 func (c *TTSClient) loopReceive() {
-	defer close(c.responseChan)
+	// ✅ 不关闭 responseChan，由上层管理生命周期（参考 backend-ng）
+	// 通过 IsLast 标志表示结束，避免 "send on closed channel" panic
 
 	for {
-		if !c.isConnected {
+		if !c.isConnected.Load() { // 原子操作读取连接状态
 			return
 		}
 
@@ -166,9 +173,15 @@ func (c *TTSClient) loopReceive() {
 				slog.String("error", err.Error()))
 			c.closeConnection()
 
-			c.responseChan <- interfaces.TTSResponse{
+			// ✅ 使用 select-default 防止在 channel 已满/关闭时 panic
+			select {
+			case c.responseChan <- interfaces.TTSResponse{
 				Audio: nil,
 				Error: err,
+			}:
+			default:
+				c.logger.Warn("Failed to send TTS error response (channel full or closed)",
+					slog.String("req_id", c.reqID))
 			}
 
 			return
@@ -181,9 +194,14 @@ func (c *TTSClient) loopReceive() {
 				slog.Int("message_type", messageType))
 			c.closeConnection()
 
-			c.responseChan <- interfaces.TTSResponse{
+			select {
+			case c.responseChan <- interfaces.TTSResponse{
 				Audio: nil,
 				Error: fmt.Errorf("unexpected message type: %d", messageType),
+			}:
+			default:
+				c.logger.Warn("Failed to send TTS error response (channel full or closed)",
+					slog.String("req_id", c.reqID))
 			}
 
 			return
@@ -197,9 +215,14 @@ func (c *TTSClient) loopReceive() {
 				slog.String("error", err.Error()))
 			c.closeConnection()
 
-			c.responseChan <- interfaces.TTSResponse{
+			select {
+			case c.responseChan <- interfaces.TTSResponse{
 				Audio: nil,
 				Error: err,
+			}:
+			default:
+				c.logger.Warn("Failed to send TTS error response (channel full or closed)",
+					slog.String("req_id", c.reqID))
 			}
 
 			return
@@ -207,10 +230,17 @@ func (c *TTSClient) loopReceive() {
 
 		// 发送音频数据
 		if len(audio) > 0 {
-			c.responseChan <- interfaces.TTSResponse{
+			select {
+			case c.responseChan <- interfaces.TTSResponse{
 				Audio:  audio,
 				Error:  nil,
 				IsLast: false,
+			}:
+			default:
+				c.logger.Warn("Failed to send TTS audio response (channel full or closed)",
+					slog.String("req_id", c.reqID))
+				c.closeConnection()
+				return
 			}
 		}
 
@@ -219,10 +249,15 @@ func (c *TTSClient) loopReceive() {
 			c.logger.Info("TTS session finished",
 				slog.String("req_id", c.reqID))
 
-			c.responseChan <- interfaces.TTSResponse{
+			select {
+			case c.responseChan <- interfaces.TTSResponse{
 				Audio:  nil,
 				Error:  nil,
 				IsLast: true,
+			}:
+			default:
+				c.logger.Warn("Failed to send TTS final response (channel full or closed)",
+					slog.String("req_id", c.reqID))
 			}
 
 			c.closeConnection()
@@ -237,7 +272,7 @@ func (c *TTSClient) SendText(text string) error {
 		return nil
 	}
 
-	if !c.isConnected {
+	if !c.isConnected.Load() { // 原子操作读取连接状态
 		return errors.New("TTS client not connected")
 	}
 
@@ -255,7 +290,7 @@ func (c *TTSClient) SendText(text string) error {
 
 // Finish 结束会话（发送结束消息）
 func (c *TTSClient) Finish() error {
-	if !c.isConnected {
+	if !c.isConnected.Load() { // 原子操作读取连接状态
 		return errors.New("TTS client not connected")
 	}
 
@@ -275,7 +310,7 @@ func (c *TTSClient) closeConnection() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	c.isConnected = false
+	c.isConnected.Store(false) // 原子操作设置连接状态
 
 	if c.conn != nil {
 		c.conn.Close()

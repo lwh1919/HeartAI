@@ -8,9 +8,10 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"os"
 	"strings"
 	"time"
+
+	"demo/internal/config"
 )
 
 // QwenASRClient Qwen ASR 客户端（完全无状态，并发安全）
@@ -24,22 +25,15 @@ type QwenASRClient struct {
 
 // NewQwenASRClient 创建 Qwen ASR 客户端（从环境变量读取配置）
 // 客户端实例可以被多个请求并发复用
+// 使用统一的 config 包读取环境变量
 func NewQwenASRClient(logger *slog.Logger) *QwenASRClient {
 	return &QwenASRClient{
-		apiURL: getEnvOrDefault("QWEN_ASR_API_URL", "https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation"),
-		apiKey: os.Getenv("QWEN_API_KEY"),
-		model:  getEnvOrDefault("QWEN_ASR_MODEL", "qwen3-asr-flash"),
+		apiURL: config.GetEnv("QWEN_ASR_API_URL", "https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation"),
+		apiKey: config.GetEnv("QWEN_API_KEY", ""),
+		model:  config.GetEnv("QWEN_ASR_MODEL", "qwen3-asr-flash"),
 		logger: logger,
 		client: &http.Client{Timeout: 180 * time.Second},
 	}
-}
-
-// getEnvOrDefault 获取环境变量，如果不存在则返回默认值
-func getEnvOrDefault(key, defaultValue string) string {
-	if value := os.Getenv(key); value != "" {
-		return value
-	}
-	return defaultValue
 }
 
 // SendAudio 发送音频 URL 进行识别（并发安全）
@@ -72,7 +66,7 @@ func (c *QwenASRClient) SendAudio(ctx context.Context, reqID string, audioURL st
 	}
 
 	// 3. 解析响应
-	text, err := c.parseResponse(reqID, resp)
+	text, err := c.parseResponse(ctx, reqID, audioURL, resp)
 	if err != nil {
 		return "", fmt.Errorf("parse response: %w", err)
 	}
@@ -132,7 +126,7 @@ func (c *QwenASRClient) sendHTTPRequest(ctx context.Context, reqID string, reqBo
 }
 
 // parseResponse 解析 API 响应
-func (c *QwenASRClient) parseResponse(reqID string, resp *http.Response) (string, error) {
+func (c *QwenASRClient) parseResponse(ctx context.Context, reqID string, audioURL string, resp *http.Response) (string, error) {
 	defer resp.Body.Close()
 
 	respBody, err := io.ReadAll(resp.Body)
@@ -154,7 +148,10 @@ func (c *QwenASRClient) parseResponse(reqID string, resp *http.Response) (string
 	}
 
 	if len(asrResp.Output.Choices) == 0 || len(asrResp.Output.Choices[0].Message.Content) == 0 {
-		return "", fmt.Errorf("no transcription result in response")
+		c.logger.WarnContext(ctx, "ASR returned empty transcription (audio might be too short or silent)",
+			slog.String("req_id", reqID),
+			slog.String("audio_url", audioURL))
+		return "", fmt.Errorf("无法识别音频内容，请确保：1) 音频不为空 2) 音频包含清晰的人声 3) 音频时长足够（建议 > 0.5秒）")
 	}
 
 	return asrResp.Output.Choices[0].Message.Content[0].Text, nil

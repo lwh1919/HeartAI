@@ -5,11 +5,10 @@ import (
 	"errors"
 	"log/slog"
 	"sync"
+	"time"
 
 	"demo/internal/pipeline/interfaces"
 	"demo/internal/websocket"
-
-	"github.com/sourcegraph/conc"
 )
 
 // Reportable 可报告的事件接口
@@ -82,7 +81,7 @@ type ConnectionContext struct {
 	cancelFunc context.CancelFunc
 	cancelled  bool
 	cancelMu   sync.Mutex
-	wg         conc.WaitGroup // 使用 conc.WaitGroup 提供自动 panic 恢复
+	wg         sync.WaitGroup // 使用 sync.WaitGroup 跟踪 goroutine（参考 backend-ng）
 
 	logger *slog.Logger
 }
@@ -149,6 +148,7 @@ func (c *ConnectionContext) GetVLM() interfaces.VLMClient {
 }
 
 // Cancel 取消连接上下文并等待所有 goroutine 完成（带超时保护）
+// 参考 backend-ng/internal/realtime/common/context.go:91-126
 func (c *ConnectionContext) Cancel() error {
 	c.cancelMu.Lock()
 	if c.cancelled {
@@ -163,20 +163,35 @@ func (c *ConnectionContext) Cancel() error {
 	// 1. 取消 context（停止所有 goroutine）
 	c.cancelFunc()
 
-	// 2. 等待所有 goroutine 完成（conc.WaitGroup 自动处理 panic 恢复）
-	// TODO(performance): conc.WaitGroup 没有内置超时机制，考虑以下优化：
-	// - 使用 context.WithTimeout 在 goroutine 内部控制超时
-	c.wg.Wait()
-	c.logger.Info("All goroutines completed")
+	// 2. 等待所有 goroutine 完成，带超时保护（1秒）
+	// 参考 backend-ng: 使用 channel + select 实现超时等待
+	ch := make(chan struct{})
+	var wgErr error
+
+	go func() {
+		defer close(ch)
+		c.wg.Wait()
+	}()
+
+	select {
+	case <-ch:
+		// 所有 goroutine 正常完成
+		c.logger.Info("All goroutines completed")
+		wgErr = nil
+	case <-time.After(time.Second * 1):
+		// 超时，部分 goroutine 可能未完成
+		c.logger.Warn("Timeout while waiting for goroutines to finish")
+		wgErr = errors.New("timeout while waiting for connection context to finish")
+	}
 
 	// 3. 关闭 WebSocket 连接
 	// 注意：如果客户端已主动关闭，Close() 会返回 "websocket: close sent" 错误
 	// 这是正常的，不记录日志，静默返回错误（参考 backend-ng）
 	if err := c.WsConn.Close(); err != nil {
-		return err
+		return errors.Join(err, wgErr)
 	}
 
-	return nil
+	return wgErr
 }
 
 // Report 报告事件
@@ -203,4 +218,16 @@ func (c *ConnectionContext) Report(rpt Reportable) {
 // ReportChan 获取报告 channel
 func (c *ConnectionContext) ReportChan() <-chan Reportable {
 	return c.reportChan
+}
+
+// WaitGroupAdd 添加 goroutine 计数
+// 参考 backend-ng/internal/realtime/common/context.go:158
+func (c *ConnectionContext) WaitGroupAdd() {
+	c.wg.Add(1)
+}
+
+// WaitGroupDone 标记 goroutine 完成
+// 参考 backend-ng/internal/realtime/common/context.go:162
+func (c *ConnectionContext) WaitGroupDone() {
+	c.wg.Done()
 }

@@ -38,20 +38,10 @@ func TestWebSocketIntegration(t *testing.T) {
 		enttest.WithOptions())
 	defer db.Close()
 
-	// 清理测试数据
-	defer func() {
-		db.Character.Delete().ExecX(context.Background())
-	}()
-
-	// 创建测试角色
-	now := time.Now()
-	character, err := db.Character.Create().
-		SetName("测试角色").
-		SetSystemPrompt("你是一个友好的AI助手，请用简短的语言回答。").
-		SetCreatedAt(now).
-		SetUpdatedAt(now).
-		Save(context.Background())
+	// 创建固定 ID 的测试角色（前端测试默认角色）
+	character, err := CreateTestCharacter(context.Background(), db)
 	require.NoError(t, err)
+	t.Logf("✅ Test character created: %s (%s)", character.Name, character.ID)
 
 	// 创建测试服务器
 	server := NewServer("localhost", 0, logger, db)

@@ -26,13 +26,14 @@ func (p *PipelineMessageProcessor) pipelineInit(ctx *common.ConnectionContext, r
 
 	// 创建 Pipeline 实例
 	pipelineInstance, err := pipeline.NewPipeline(pipeline.NewPipelineParams{
-		Context:   reqCtx,
-		ReqID:     reqID,
-		ASRClient: p.handler.GetASRClient(),
-		LLMClient: p.handler.GetLLMClient(),
-		TTSClient: p.handler.GetTTSClient(),
-		VLMClient: p.handler.GetVLMClient(),
-		Logger:    p.logger,
+		Context:           reqCtx,        // Request 级别 context
+		ConnectionContext: ctx.Context(), // Connection 级别 context（用于 VLM）
+		ReqID:             reqID,
+		ASRClient:         p.handler.GetASRClient(),
+		LLMClient:         p.handler.GetLLMClient(),
+		TTSClient:         p.handler.GetTTSClient(),
+		VLMClient:         p.handler.GetVLMClient(),
+		Logger:            p.logger,
 	})
 	if err != nil {
 		return fmt.Errorf("failed to create pipeline: %w", err)
@@ -61,21 +62,12 @@ func (p *PipelineMessageProcessor) pipelineCleanup(ctx *common.ConnectionContext
 		p.cancelPipeline = nil
 	}
 
-	// 安全关闭响应 channel
-	// 由 Processor 负责关闭 channel（所有权清晰：谁创建谁关闭）
-	if p.pipelineResponseCh != nil {
-		// 使用 defer + recover 防止 panic（虽然理论上不应该发生）
-		func() {
-			defer func() {
-				if r := recover(); r != nil {
-					p.logger.WarnContext(ctx.Context(), "Channel already closed during cleanup",
-						"panic", r)
-				}
-			}()
-			close(p.pipelineResponseCh)
-		}()
-		p.pipelineResponseCh = nil
-	}
+	// 清理响应 channel
+	// 参考 backend-ng: 不手动关闭 channel，依赖 Context 取消和 GC 回收
+	// backend-ng/internal/realtime/servers/pipeline/request.go:314-363
+	// 说明：channel 在最后一个引用消失后会被 GC 自动回收，无需手动关闭
+	// 手动关闭可能导致多个 goroutine 竞争关闭，产生 panic
+	p.pipelineResponseCh = nil
 
 	// 清理 Pipeline 实例
 	p.currentPipeline = nil

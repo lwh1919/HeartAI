@@ -3,9 +3,9 @@ package deepseek
 import (
 	"context"
 	"log/slog"
-	"os"
 	"sync"
 
+	"demo/internal/config"
 	"demo/internal/pipeline/interfaces"
 
 	"github.com/openai/openai-go"
@@ -30,11 +30,12 @@ type DeepSeekLLMClient struct {
 }
 
 // NewDeepSeekLLMClient 创建 DeepSeek LLM 客户端（从环境变量读取配置）
+// 使用统一的 config 包读取环境变量
 func NewDeepSeekLLMClient(logger *slog.Logger) *DeepSeekLLMClient {
 	return &DeepSeekLLMClient{
-		apiURL: os.Getenv("DEEPSEEK_API_URL"),
-		apiKey: os.Getenv("DEEPSEEK_API_KEY"),
-		model:  getEnvOrDefault("DEEPSEEK_MODEL", "deepseek-chat"),
+		apiURL: config.GetEnv("DEEPSEEK_API_URL", ""),
+		apiKey: config.GetEnv("DEEPSEEK_API_KEY", ""),
+		model:  config.GetEnv("DEEPSEEK_MODEL", "deepseek-chat"),
 		logger: logger,
 	}
 }
@@ -201,12 +202,4 @@ func (c *DeepSeekLLMClient) FilterMessages(
 // ProviderName 返回 Provider 名称
 func (c *DeepSeekLLMClient) ProviderName() string {
 	return c.model
-}
-
-// getEnvOrDefault 获取环境变量，如果不存在则返回默认值
-func getEnvOrDefault(key, defaultValue string) string {
-	if value := os.Getenv(key); value != "" {
-		return value
-	}
-	return defaultValue
 }
