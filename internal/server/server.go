@@ -9,6 +9,8 @@ import (
 
 	"demo/ent"
 	"demo/internal/models/characters"
+	memory_model "demo/internal/models/memory"
+	"demo/internal/services/memory"
 
 	"github.com/labstack/echo/v4"
 	"github.com/labstack/echo/v4/middleware"
@@ -21,6 +23,7 @@ type Server struct {
 	port           int
 	logger         *slog.Logger
 	characterModel *characters.CharacterModel
+	memoryService  *memory.MemoryService
 	shutdownChan   chan struct{} // 用于通知所有 WebSocket 连接优雅关闭
 }
 
@@ -64,6 +67,10 @@ func NewServer(
 
 	// 创建数据访问层（Model 层）
 	characterModel := characters.NewCharacterModel(db)
+	memoryModel := memory_model.NewMemoryModel(db, logger)
+
+	// 创建服务层
+	memoryService := memory.NewMemoryService(memoryModel, logger)
 
 	return &Server{
 		echo:           e,
@@ -71,6 +78,7 @@ func NewServer(
 		port:           port,
 		logger:         logger,
 		characterModel: characterModel,
+		memoryService:  memoryService,
 		shutdownChan:   make(chan struct{}),
 	}
 }

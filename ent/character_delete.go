@@ -5,6 +5,7 @@ package ent
 import (
 	"context"
 	"demo/ent/character"
+	"demo/ent/internal"
 	"demo/ent/predicate"
 
 	"entgo.io/ent/dialect/sql"
@@ -41,6 +42,8 @@ func (_d *CharacterDelete) ExecX(ctx context.Context) int {
 
 func (_d *CharacterDelete) sqlExec(ctx context.Context) (int, error) {
 	_spec := sqlgraph.NewDeleteSpec(character.Table, sqlgraph.NewFieldSpec(character.FieldID, field.TypeUUID))
+	_spec.Node.Schema = _d.schemaConfig.Character
+	ctx = internal.NewSchemaConfigContext(ctx, _d.schemaConfig)
 	if ps := _d.mutation.predicates; len(ps) > 0 {
 		_spec.Predicate = func(selector *sql.Selector) {
 			for i := range ps {

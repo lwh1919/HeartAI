@@ -43,8 +43,8 @@ type LLMClient interface {
 	// ProviderName 返回 Provider 名称
 	ProviderName() string
 
-	// Messages 返回当前对话历史
-	Messages() []openai.ChatCompletionMessageParamUnion
+	// GetMessages 返回当前对话历史
+	GetMessages() []openai.ChatCompletionMessageParamUnion
 
 	// FilterMessages 过滤消息历史（用于控制上下文长度）
 	FilterMessages(filterFunc func(message openai.ChatCompletionMessageParamUnion, index int) bool)

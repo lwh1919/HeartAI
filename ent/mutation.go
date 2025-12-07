@@ -38,6 +38,8 @@ type CharacterMutation struct {
 	op                  Op
 	typ                 string
 	id                  *uuid.UUID
+	created_at          *time.Time
+	updated_at          *time.Time
 	name                *string
 	description         *string
 	system_prompt       *string
@@ -48,8 +50,6 @@ type CharacterMutation struct {
 	voice               *map[string]interface{}
 	ear                 *map[string]interface{}
 	eye                 *map[string]interface{}
-	created_at          *time.Time
-	updated_at          *time.Time
 	deleted_at          *time.Time
 	clearedFields       map[string]struct{}
 	memory_banks        map[uuid.UUID]struct{}
@@ -162,6 +162,78 @@ func (m *CharacterMutation) IDs(ctx context.Context) ([]uuid.UUID, error) {
 	default:
 		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
 	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *CharacterMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *CharacterMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the Character entity.
+// If the Character object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *CharacterMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *CharacterMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *CharacterMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *CharacterMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the Character entity.
+// If the Character object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *CharacterMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *CharacterMutation) ResetUpdatedAt() {
+	m.updated_at = nil
 }
 
 // SetName sets the "name" field.
@@ -530,78 +602,6 @@ func (m *CharacterMutation) ResetEye() {
 	delete(m.clearedFields, character.FieldEye)
 }
 
-// SetCreatedAt sets the "created_at" field.
-func (m *CharacterMutation) SetCreatedAt(t time.Time) {
-	m.created_at = &t
-}
-
-// CreatedAt returns the value of the "created_at" field in the mutation.
-func (m *CharacterMutation) CreatedAt() (r time.Time, exists bool) {
-	v := m.created_at
-	if v == nil {
-		return
-	}
-	return *v, true
-}
-
-// OldCreatedAt returns the old "created_at" field's value of the Character entity.
-// If the Character object wasn't provided to the builder, the object is fetched from the database.
-// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *CharacterMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
-	if !m.op.Is(OpUpdateOne) {
-		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
-	}
-	if m.id == nil || m.oldValue == nil {
-		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
-	}
-	oldValue, err := m.oldValue(ctx)
-	if err != nil {
-		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
-	}
-	return oldValue.CreatedAt, nil
-}
-
-// ResetCreatedAt resets all changes to the "created_at" field.
-func (m *CharacterMutation) ResetCreatedAt() {
-	m.created_at = nil
-}
-
-// SetUpdatedAt sets the "updated_at" field.
-func (m *CharacterMutation) SetUpdatedAt(t time.Time) {
-	m.updated_at = &t
-}
-
-// UpdatedAt returns the value of the "updated_at" field in the mutation.
-func (m *CharacterMutation) UpdatedAt() (r time.Time, exists bool) {
-	v := m.updated_at
-	if v == nil {
-		return
-	}
-	return *v, true
-}
-
-// OldUpdatedAt returns the old "updated_at" field's value of the Character entity.
-// If the Character object wasn't provided to the builder, the object is fetched from the database.
-// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *CharacterMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
-	if !m.op.Is(OpUpdateOne) {
-		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
-	}
-	if m.id == nil || m.oldValue == nil {
-		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
-	}
-	oldValue, err := m.oldValue(ctx)
-	if err != nil {
-		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
-	}
-	return oldValue.UpdatedAt, nil
-}
-
-// ResetUpdatedAt resets all changes to the "updated_at" field.
-func (m *CharacterMutation) ResetUpdatedAt() {
-	m.updated_at = nil
-}
-
 // SetDeletedAt sets the "deleted_at" field.
 func (m *CharacterMutation) SetDeletedAt(t time.Time) {
 	m.deleted_at = &t
@@ -740,6 +740,12 @@ func (m *CharacterMutation) Type() string {
 // AddedFields().
 func (m *CharacterMutation) Fields() []string {
 	fields := make([]string, 0, 12)
+	if m.created_at != nil {
+		fields = append(fields, character.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, character.FieldUpdatedAt)
+	}
 	if m.name != nil {
 		fields = append(fields, character.FieldName)
 	}
@@ -767,12 +773,6 @@ func (m *CharacterMutation) Fields() []string {
 	if m.eye != nil {
 		fields = append(fields, character.FieldEye)
 	}
-	if m.created_at != nil {
-		fields = append(fields, character.FieldCreatedAt)
-	}
-	if m.updated_at != nil {
-		fields = append(fields, character.FieldUpdatedAt)
-	}
 	if m.deleted_at != nil {
 		fields = append(fields, character.FieldDeletedAt)
 	}
@@ -784,6 +784,10 @@ func (m *CharacterMutation) Fields() []string {
 // schema.
 func (m *CharacterMutation) Field(name string) (ent.Value, bool) {
 	switch name {
+	case character.FieldCreatedAt:
+		return m.CreatedAt()
+	case character.FieldUpdatedAt:
+		return m.UpdatedAt()
 	case character.FieldName:
 		return m.Name()
 	case character.FieldDescription:
@@ -802,10 +806,6 @@ func (m *CharacterMutation) Field(name string) (ent.Value, bool) {
 		return m.Ear()
 	case character.FieldEye:
 		return m.Eye()
-	case character.FieldCreatedAt:
-		return m.CreatedAt()
-	case character.FieldUpdatedAt:
-		return m.UpdatedAt()
 	case character.FieldDeletedAt:
 		return m.DeletedAt()
 	}
@@ -817,6 +817,10 @@ func (m *CharacterMutation) Field(name string) (ent.Value, bool) {
 // database failed.
 func (m *CharacterMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
 	switch name {
+	case character.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case character.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
 	case character.FieldName:
 		return m.OldName(ctx)
 	case character.FieldDescription:
@@ -835,10 +839,6 @@ func (m *CharacterMutation) OldField(ctx context.Context, name string) (ent.Valu
 		return m.OldEar(ctx)
 	case character.FieldEye:
 		return m.OldEye(ctx)
-	case character.FieldCreatedAt:
-		return m.OldCreatedAt(ctx)
-	case character.FieldUpdatedAt:
-		return m.OldUpdatedAt(ctx)
 	case character.FieldDeletedAt:
 		return m.OldDeletedAt(ctx)
 	}
@@ -850,6 +850,20 @@ func (m *CharacterMutation) OldField(ctx context.Context, name string) (ent.Valu
 // type.
 func (m *CharacterMutation) SetField(name string, value ent.Value) error {
 	switch name {
+	case character.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case character.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
 	case character.FieldName:
 		v, ok := value.(string)
 		if !ok {
@@ -912,20 +926,6 @@ func (m *CharacterMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetEye(v)
-		return nil
-	case character.FieldCreatedAt:
-		v, ok := value.(time.Time)
-		if !ok {
-			return fmt.Errorf("unexpected type %T for field %s", value, name)
-		}
-		m.SetCreatedAt(v)
-		return nil
-	case character.FieldUpdatedAt:
-		v, ok := value.(time.Time)
-		if !ok {
-			return fmt.Errorf("unexpected type %T for field %s", value, name)
-		}
-		m.SetUpdatedAt(v)
 		return nil
 	case character.FieldDeletedAt:
 		v, ok := value.(time.Time)
@@ -1004,6 +1004,12 @@ func (m *CharacterMutation) ClearField(name string) error {
 // It returns an error if the field is not defined in the schema.
 func (m *CharacterMutation) ResetField(name string) error {
 	switch name {
+	case character.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case character.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
 	case character.FieldName:
 		m.ResetName()
 		return nil
@@ -1030,12 +1036,6 @@ func (m *CharacterMutation) ResetField(name string) error {
 		return nil
 	case character.FieldEye:
 		m.ResetEye()
-		return nil
-	case character.FieldCreatedAt:
-		m.ResetCreatedAt()
-		return nil
-	case character.FieldUpdatedAt:
-		m.ResetUpdatedAt()
 		return nil
 	case character.FieldDeletedAt:
 		m.ResetDeletedAt()
@@ -1134,10 +1134,10 @@ type MemoryBankMutation struct {
 	op                 Op
 	typ                string
 	id                 *uuid.UUID
-	summary_memories   *string
-	summary_last_round *string
 	created_at         *time.Time
 	updated_at         *time.Time
+	summary_memories   *string
+	summary_last_round *string
 	clearedFields      map[string]struct{}
 	character          *uuid.UUID
 	clearedcharacter   bool
@@ -1252,76 +1252,76 @@ func (m *MemoryBankMutation) IDs(ctx context.Context) ([]uuid.UUID, error) {
 	}
 }
 
-// SetCharacterID sets the "character_id" field.
-func (m *MemoryBankMutation) SetCharacterID(u uuid.UUID) {
-	m.character = &u
+// SetCreatedAt sets the "created_at" field.
+func (m *MemoryBankMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
 }
 
-// CharacterID returns the value of the "character_id" field in the mutation.
-func (m *MemoryBankMutation) CharacterID() (r uuid.UUID, exists bool) {
-	v := m.character
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *MemoryBankMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
 	if v == nil {
 		return
 	}
 	return *v, true
 }
 
-// OldCharacterID returns the old "character_id" field's value of the MemoryBank entity.
+// OldCreatedAt returns the old "created_at" field's value of the MemoryBank entity.
 // If the MemoryBank object wasn't provided to the builder, the object is fetched from the database.
 // An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *MemoryBankMutation) OldCharacterID(ctx context.Context) (v uuid.UUID, err error) {
+func (m *MemoryBankMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
 	if !m.op.Is(OpUpdateOne) {
-		return v, errors.New("OldCharacterID is only allowed on UpdateOne operations")
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
 	}
 	if m.id == nil || m.oldValue == nil {
-		return v, errors.New("OldCharacterID requires an ID field in the mutation")
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
 	}
 	oldValue, err := m.oldValue(ctx)
 	if err != nil {
-		return v, fmt.Errorf("querying old value for OldCharacterID: %w", err)
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
 	}
-	return oldValue.CharacterID, nil
+	return oldValue.CreatedAt, nil
 }
 
-// ResetCharacterID resets all changes to the "character_id" field.
-func (m *MemoryBankMutation) ResetCharacterID() {
-	m.character = nil
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *MemoryBankMutation) ResetCreatedAt() {
+	m.created_at = nil
 }
 
-// SetUserID sets the "user_id" field.
-func (m *MemoryBankMutation) SetUserID(u uuid.UUID) {
-	m.user = &u
+// SetUpdatedAt sets the "updated_at" field.
+func (m *MemoryBankMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
 }
 
-// UserID returns the value of the "user_id" field in the mutation.
-func (m *MemoryBankMutation) UserID() (r uuid.UUID, exists bool) {
-	v := m.user
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *MemoryBankMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
 	if v == nil {
 		return
 	}
 	return *v, true
 }
 
-// OldUserID returns the old "user_id" field's value of the MemoryBank entity.
+// OldUpdatedAt returns the old "updated_at" field's value of the MemoryBank entity.
 // If the MemoryBank object wasn't provided to the builder, the object is fetched from the database.
 // An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *MemoryBankMutation) OldUserID(ctx context.Context) (v uuid.UUID, err error) {
+func (m *MemoryBankMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
 	if !m.op.Is(OpUpdateOne) {
-		return v, errors.New("OldUserID is only allowed on UpdateOne operations")
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
 	}
 	if m.id == nil || m.oldValue == nil {
-		return v, errors.New("OldUserID requires an ID field in the mutation")
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
 	}
 	oldValue, err := m.oldValue(ctx)
 	if err != nil {
-		return v, fmt.Errorf("querying old value for OldUserID: %w", err)
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
 	}
-	return oldValue.UserID, nil
+	return oldValue.UpdatedAt, nil
 }
 
-// ResetUserID resets all changes to the "user_id" field.
-func (m *MemoryBankMutation) ResetUserID() {
-	m.user = nil
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *MemoryBankMutation) ResetUpdatedAt() {
+	m.updated_at = nil
 }
 
 // SetSummaryMemories sets the "summary_memories" field.
@@ -1396,87 +1396,27 @@ func (m *MemoryBankMutation) ResetSummaryLastRound() {
 	m.summary_last_round = nil
 }
 
-// SetCreatedAt sets the "created_at" field.
-func (m *MemoryBankMutation) SetCreatedAt(t time.Time) {
-	m.created_at = &t
-}
-
-// CreatedAt returns the value of the "created_at" field in the mutation.
-func (m *MemoryBankMutation) CreatedAt() (r time.Time, exists bool) {
-	v := m.created_at
-	if v == nil {
-		return
-	}
-	return *v, true
-}
-
-// OldCreatedAt returns the old "created_at" field's value of the MemoryBank entity.
-// If the MemoryBank object wasn't provided to the builder, the object is fetched from the database.
-// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *MemoryBankMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
-	if !m.op.Is(OpUpdateOne) {
-		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
-	}
-	if m.id == nil || m.oldValue == nil {
-		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
-	}
-	oldValue, err := m.oldValue(ctx)
-	if err != nil {
-		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
-	}
-	return oldValue.CreatedAt, nil
-}
-
-// ResetCreatedAt resets all changes to the "created_at" field.
-func (m *MemoryBankMutation) ResetCreatedAt() {
-	m.created_at = nil
-}
-
-// SetUpdatedAt sets the "updated_at" field.
-func (m *MemoryBankMutation) SetUpdatedAt(t time.Time) {
-	m.updated_at = &t
-}
-
-// UpdatedAt returns the value of the "updated_at" field in the mutation.
-func (m *MemoryBankMutation) UpdatedAt() (r time.Time, exists bool) {
-	v := m.updated_at
-	if v == nil {
-		return
-	}
-	return *v, true
-}
-
-// OldUpdatedAt returns the old "updated_at" field's value of the MemoryBank entity.
-// If the MemoryBank object wasn't provided to the builder, the object is fetched from the database.
-// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *MemoryBankMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
-	if !m.op.Is(OpUpdateOne) {
-		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
-	}
-	if m.id == nil || m.oldValue == nil {
-		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
-	}
-	oldValue, err := m.oldValue(ctx)
-	if err != nil {
-		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
-	}
-	return oldValue.UpdatedAt, nil
-}
-
-// ResetUpdatedAt resets all changes to the "updated_at" field.
-func (m *MemoryBankMutation) ResetUpdatedAt() {
-	m.updated_at = nil
+// SetCharacterID sets the "character" edge to the Character entity by id.
+func (m *MemoryBankMutation) SetCharacterID(id uuid.UUID) {
+	m.character = &id
 }
 
 // ClearCharacter clears the "character" edge to the Character entity.
 func (m *MemoryBankMutation) ClearCharacter() {
 	m.clearedcharacter = true
-	m.clearedFields[memorybank.FieldCharacterID] = struct{}{}
 }
 
 // CharacterCleared reports if the "character" edge to the Character entity was cleared.
 func (m *MemoryBankMutation) CharacterCleared() bool {
 	return m.clearedcharacter
+}
+
+// CharacterID returns the "character" edge ID in the mutation.
+func (m *MemoryBankMutation) CharacterID() (id uuid.UUID, exists bool) {
+	if m.character != nil {
+		return *m.character, true
+	}
+	return
 }
 
 // CharacterIDs returns the "character" edge IDs in the mutation.
@@ -1495,15 +1435,27 @@ func (m *MemoryBankMutation) ResetCharacter() {
 	m.clearedcharacter = false
 }
 
+// SetUserID sets the "user" edge to the User entity by id.
+func (m *MemoryBankMutation) SetUserID(id uuid.UUID) {
+	m.user = &id
+}
+
 // ClearUser clears the "user" edge to the User entity.
 func (m *MemoryBankMutation) ClearUser() {
 	m.cleareduser = true
-	m.clearedFields[memorybank.FieldUserID] = struct{}{}
 }
 
 // UserCleared reports if the "user" edge to the User entity was cleared.
 func (m *MemoryBankMutation) UserCleared() bool {
 	return m.cleareduser
+}
+
+// UserID returns the "user" edge ID in the mutation.
+func (m *MemoryBankMutation) UserID() (id uuid.UUID, exists bool) {
+	if m.user != nil {
+		return *m.user, true
+	}
+	return
 }
 
 // UserIDs returns the "user" edge IDs in the mutation.
@@ -1556,24 +1508,18 @@ func (m *MemoryBankMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *MemoryBankMutation) Fields() []string {
-	fields := make([]string, 0, 6)
-	if m.character != nil {
-		fields = append(fields, memorybank.FieldCharacterID)
+	fields := make([]string, 0, 4)
+	if m.created_at != nil {
+		fields = append(fields, memorybank.FieldCreatedAt)
 	}
-	if m.user != nil {
-		fields = append(fields, memorybank.FieldUserID)
+	if m.updated_at != nil {
+		fields = append(fields, memorybank.FieldUpdatedAt)
 	}
 	if m.summary_memories != nil {
 		fields = append(fields, memorybank.FieldSummaryMemories)
 	}
 	if m.summary_last_round != nil {
 		fields = append(fields, memorybank.FieldSummaryLastRound)
-	}
-	if m.created_at != nil {
-		fields = append(fields, memorybank.FieldCreatedAt)
-	}
-	if m.updated_at != nil {
-		fields = append(fields, memorybank.FieldUpdatedAt)
 	}
 	return fields
 }
@@ -1583,18 +1529,14 @@ func (m *MemoryBankMutation) Fields() []string {
 // schema.
 func (m *MemoryBankMutation) Field(name string) (ent.Value, bool) {
 	switch name {
-	case memorybank.FieldCharacterID:
-		return m.CharacterID()
-	case memorybank.FieldUserID:
-		return m.UserID()
-	case memorybank.FieldSummaryMemories:
-		return m.SummaryMemories()
-	case memorybank.FieldSummaryLastRound:
-		return m.SummaryLastRound()
 	case memorybank.FieldCreatedAt:
 		return m.CreatedAt()
 	case memorybank.FieldUpdatedAt:
 		return m.UpdatedAt()
+	case memorybank.FieldSummaryMemories:
+		return m.SummaryMemories()
+	case memorybank.FieldSummaryLastRound:
+		return m.SummaryLastRound()
 	}
 	return nil, false
 }
@@ -1604,18 +1546,14 @@ func (m *MemoryBankMutation) Field(name string) (ent.Value, bool) {
 // database failed.
 func (m *MemoryBankMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
 	switch name {
-	case memorybank.FieldCharacterID:
-		return m.OldCharacterID(ctx)
-	case memorybank.FieldUserID:
-		return m.OldUserID(ctx)
-	case memorybank.FieldSummaryMemories:
-		return m.OldSummaryMemories(ctx)
-	case memorybank.FieldSummaryLastRound:
-		return m.OldSummaryLastRound(ctx)
 	case memorybank.FieldCreatedAt:
 		return m.OldCreatedAt(ctx)
 	case memorybank.FieldUpdatedAt:
 		return m.OldUpdatedAt(ctx)
+	case memorybank.FieldSummaryMemories:
+		return m.OldSummaryMemories(ctx)
+	case memorybank.FieldSummaryLastRound:
+		return m.OldSummaryLastRound(ctx)
 	}
 	return nil, fmt.Errorf("unknown MemoryBank field %s", name)
 }
@@ -1625,19 +1563,19 @@ func (m *MemoryBankMutation) OldField(ctx context.Context, name string) (ent.Val
 // type.
 func (m *MemoryBankMutation) SetField(name string, value ent.Value) error {
 	switch name {
-	case memorybank.FieldCharacterID:
-		v, ok := value.(uuid.UUID)
+	case memorybank.FieldCreatedAt:
+		v, ok := value.(time.Time)
 		if !ok {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
-		m.SetCharacterID(v)
+		m.SetCreatedAt(v)
 		return nil
-	case memorybank.FieldUserID:
-		v, ok := value.(uuid.UUID)
+	case memorybank.FieldUpdatedAt:
+		v, ok := value.(time.Time)
 		if !ok {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
-		m.SetUserID(v)
+		m.SetUpdatedAt(v)
 		return nil
 	case memorybank.FieldSummaryMemories:
 		v, ok := value.(string)
@@ -1652,20 +1590,6 @@ func (m *MemoryBankMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetSummaryLastRound(v)
-		return nil
-	case memorybank.FieldCreatedAt:
-		v, ok := value.(time.Time)
-		if !ok {
-			return fmt.Errorf("unexpected type %T for field %s", value, name)
-		}
-		m.SetCreatedAt(v)
-		return nil
-	case memorybank.FieldUpdatedAt:
-		v, ok := value.(time.Time)
-		if !ok {
-			return fmt.Errorf("unexpected type %T for field %s", value, name)
-		}
-		m.SetUpdatedAt(v)
 		return nil
 	}
 	return fmt.Errorf("unknown MemoryBank field %s", name)
@@ -1716,23 +1640,17 @@ func (m *MemoryBankMutation) ClearField(name string) error {
 // It returns an error if the field is not defined in the schema.
 func (m *MemoryBankMutation) ResetField(name string) error {
 	switch name {
-	case memorybank.FieldCharacterID:
-		m.ResetCharacterID()
+	case memorybank.FieldCreatedAt:
+		m.ResetCreatedAt()
 		return nil
-	case memorybank.FieldUserID:
-		m.ResetUserID()
+	case memorybank.FieldUpdatedAt:
+		m.ResetUpdatedAt()
 		return nil
 	case memorybank.FieldSummaryMemories:
 		m.ResetSummaryMemories()
 		return nil
 	case memorybank.FieldSummaryLastRound:
 		m.ResetSummaryLastRound()
-		return nil
-	case memorybank.FieldCreatedAt:
-		m.ResetCreatedAt()
-		return nil
-	case memorybank.FieldUpdatedAt:
-		m.ResetUpdatedAt()
 		return nil
 	}
 	return fmt.Errorf("unknown MemoryBank field %s", name)
@@ -1836,9 +1754,9 @@ type UserMutation struct {
 	op                  Op
 	typ                 string
 	id                  *uuid.UUID
-	name                *string
 	created_at          *time.Time
 	updated_at          *time.Time
+	name                *string
 	clearedFields       map[string]struct{}
 	memory_banks        map[uuid.UUID]struct{}
 	removedmemory_banks map[uuid.UUID]struct{}
@@ -1952,42 +1870,6 @@ func (m *UserMutation) IDs(ctx context.Context) ([]uuid.UUID, error) {
 	}
 }
 
-// SetName sets the "name" field.
-func (m *UserMutation) SetName(s string) {
-	m.name = &s
-}
-
-// Name returns the value of the "name" field in the mutation.
-func (m *UserMutation) Name() (r string, exists bool) {
-	v := m.name
-	if v == nil {
-		return
-	}
-	return *v, true
-}
-
-// OldName returns the old "name" field's value of the User entity.
-// If the User object wasn't provided to the builder, the object is fetched from the database.
-// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *UserMutation) OldName(ctx context.Context) (v string, err error) {
-	if !m.op.Is(OpUpdateOne) {
-		return v, errors.New("OldName is only allowed on UpdateOne operations")
-	}
-	if m.id == nil || m.oldValue == nil {
-		return v, errors.New("OldName requires an ID field in the mutation")
-	}
-	oldValue, err := m.oldValue(ctx)
-	if err != nil {
-		return v, fmt.Errorf("querying old value for OldName: %w", err)
-	}
-	return oldValue.Name, nil
-}
-
-// ResetName resets all changes to the "name" field.
-func (m *UserMutation) ResetName() {
-	m.name = nil
-}
-
 // SetCreatedAt sets the "created_at" field.
 func (m *UserMutation) SetCreatedAt(t time.Time) {
 	m.created_at = &t
@@ -2058,6 +1940,42 @@ func (m *UserMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error
 // ResetUpdatedAt resets all changes to the "updated_at" field.
 func (m *UserMutation) ResetUpdatedAt() {
 	m.updated_at = nil
+}
+
+// SetName sets the "name" field.
+func (m *UserMutation) SetName(s string) {
+	m.name = &s
+}
+
+// Name returns the value of the "name" field in the mutation.
+func (m *UserMutation) Name() (r string, exists bool) {
+	v := m.name
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldName returns the old "name" field's value of the User entity.
+// If the User object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UserMutation) OldName(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldName is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldName requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldName: %w", err)
+	}
+	return oldValue.Name, nil
+}
+
+// ResetName resets all changes to the "name" field.
+func (m *UserMutation) ResetName() {
+	m.name = nil
 }
 
 // AddMemoryBankIDs adds the "memory_banks" edge to the MemoryBank entity by ids.
@@ -2149,14 +2067,14 @@ func (m *UserMutation) Type() string {
 // AddedFields().
 func (m *UserMutation) Fields() []string {
 	fields := make([]string, 0, 3)
-	if m.name != nil {
-		fields = append(fields, user.FieldName)
-	}
 	if m.created_at != nil {
 		fields = append(fields, user.FieldCreatedAt)
 	}
 	if m.updated_at != nil {
 		fields = append(fields, user.FieldUpdatedAt)
+	}
+	if m.name != nil {
+		fields = append(fields, user.FieldName)
 	}
 	return fields
 }
@@ -2166,12 +2084,12 @@ func (m *UserMutation) Fields() []string {
 // schema.
 func (m *UserMutation) Field(name string) (ent.Value, bool) {
 	switch name {
-	case user.FieldName:
-		return m.Name()
 	case user.FieldCreatedAt:
 		return m.CreatedAt()
 	case user.FieldUpdatedAt:
 		return m.UpdatedAt()
+	case user.FieldName:
+		return m.Name()
 	}
 	return nil, false
 }
@@ -2181,12 +2099,12 @@ func (m *UserMutation) Field(name string) (ent.Value, bool) {
 // database failed.
 func (m *UserMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
 	switch name {
-	case user.FieldName:
-		return m.OldName(ctx)
 	case user.FieldCreatedAt:
 		return m.OldCreatedAt(ctx)
 	case user.FieldUpdatedAt:
 		return m.OldUpdatedAt(ctx)
+	case user.FieldName:
+		return m.OldName(ctx)
 	}
 	return nil, fmt.Errorf("unknown User field %s", name)
 }
@@ -2196,13 +2114,6 @@ func (m *UserMutation) OldField(ctx context.Context, name string) (ent.Value, er
 // type.
 func (m *UserMutation) SetField(name string, value ent.Value) error {
 	switch name {
-	case user.FieldName:
-		v, ok := value.(string)
-		if !ok {
-			return fmt.Errorf("unexpected type %T for field %s", value, name)
-		}
-		m.SetName(v)
-		return nil
 	case user.FieldCreatedAt:
 		v, ok := value.(time.Time)
 		if !ok {
@@ -2216,6 +2127,13 @@ func (m *UserMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetUpdatedAt(v)
+		return nil
+	case user.FieldName:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetName(v)
 		return nil
 	}
 	return fmt.Errorf("unknown User field %s", name)
@@ -2266,14 +2184,14 @@ func (m *UserMutation) ClearField(name string) error {
 // It returns an error if the field is not defined in the schema.
 func (m *UserMutation) ResetField(name string) error {
 	switch name {
-	case user.FieldName:
-		m.ResetName()
-		return nil
 	case user.FieldCreatedAt:
 		m.ResetCreatedAt()
 		return nil
 	case user.FieldUpdatedAt:
 		m.ResetUpdatedAt()
+		return nil
+	case user.FieldName:
+		m.ResetName()
 		return nil
 	}
 	return fmt.Errorf("unknown User field %s", name)

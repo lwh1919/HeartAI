@@ -11,6 +11,8 @@ var (
 	// CharactersColumns holds the columns for the "characters" table.
 	CharactersColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUUID, Unique: true},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
 		{Name: "name", Type: field.TypeString},
 		{Name: "description", Type: field.TypeString, Default: ""},
 		{Name: "system_prompt", Type: field.TypeString, Size: 2147483647, Default: ""},
@@ -20,8 +22,6 @@ var (
 		{Name: "voice", Type: field.TypeJSON},
 		{Name: "ear", Type: field.TypeJSON},
 		{Name: "eye", Type: field.TypeJSON, Nullable: true},
-		{Name: "created_at", Type: field.TypeTime},
-		{Name: "updated_at", Type: field.TypeTime},
 		{Name: "deleted_at", Type: field.TypeTime, Nullable: true},
 	}
 	// CharactersTable holds the schema information for the "characters" table.
@@ -33,12 +33,12 @@ var (
 	// MemoryBanksColumns holds the columns for the "memory_banks" table.
 	MemoryBanksColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUUID, Unique: true},
-		{Name: "summary_memories", Type: field.TypeString, Size: 2147483647, Default: ""},
-		{Name: "summary_last_round", Type: field.TypeString, Size: 2147483647, Default: ""},
 		{Name: "created_at", Type: field.TypeTime},
 		{Name: "updated_at", Type: field.TypeTime},
-		{Name: "character_id", Type: field.TypeUUID},
-		{Name: "user_id", Type: field.TypeUUID},
+		{Name: "summary_memories", Type: field.TypeString, Default: ""},
+		{Name: "summary_last_round", Type: field.TypeString, Default: ""},
+		{Name: "character", Type: field.TypeUUID, Nullable: true},
+		{Name: "user", Type: field.TypeUUID, Nullable: true},
 	}
 	// MemoryBanksTable holds the schema information for the "memory_banks" table.
 	MemoryBanksTable = &schema.Table{
@@ -50,22 +50,29 @@ var (
 				Symbol:     "memory_banks_characters_memory_banks",
 				Columns:    []*schema.Column{MemoryBanksColumns[5]},
 				RefColumns: []*schema.Column{CharactersColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.SetNull,
 			},
 			{
 				Symbol:     "memory_banks_users_memory_banks",
 				Columns:    []*schema.Column{MemoryBanksColumns[6]},
 				RefColumns: []*schema.Column{UsersColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.SetNull,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "memorybank_character_user",
+				Unique:  true,
+				Columns: []*schema.Column{MemoryBanksColumns[5], MemoryBanksColumns[6]},
 			},
 		},
 	}
 	// UsersColumns holds the columns for the "users" table.
 	UsersColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUUID, Unique: true},
-		{Name: "name", Type: field.TypeString},
 		{Name: "created_at", Type: field.TypeTime},
 		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "name", Type: field.TypeString},
 	}
 	// UsersTable holds the schema information for the "users" table.
 	UsersTable = &schema.Table{

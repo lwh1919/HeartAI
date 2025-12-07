@@ -4,6 +4,7 @@ package ent
 
 import (
 	"context"
+	"demo/ent/internal"
 	"demo/ent/memorybank"
 	"demo/ent/predicate"
 
@@ -41,6 +42,8 @@ func (_d *MemoryBankDelete) ExecX(ctx context.Context) int {
 
 func (_d *MemoryBankDelete) sqlExec(ctx context.Context) (int, error) {
 	_spec := sqlgraph.NewDeleteSpec(memorybank.Table, sqlgraph.NewFieldSpec(memorybank.FieldID, field.TypeUUID))
+	_spec.Node.Schema = _d.schemaConfig.MemoryBank
+	ctx = internal.NewSchemaConfigContext(ctx, _d.schemaConfig)
 	if ps := _d.mutation.predicates; len(ps) > 0 {
 		_spec.Predicate = func(selector *sql.Selector) {
 			for i := range ps {

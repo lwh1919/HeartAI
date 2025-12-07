@@ -5,6 +5,7 @@ package ent
 import (
 	"context"
 	"demo/ent/character"
+	"demo/ent/internal"
 	"demo/ent/memorybank"
 	"demo/ent/predicate"
 	"errors"
@@ -28,6 +29,12 @@ type CharacterUpdate struct {
 // Where appends a list predicates to the CharacterUpdate builder.
 func (_u *CharacterUpdate) Where(ps ...predicate.Character) *CharacterUpdate {
 	_u.mutation.Where(ps...)
+	return _u
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (_u *CharacterUpdate) SetUpdatedAt(v time.Time) *CharacterUpdate {
+	_u.mutation.SetUpdatedAt(v)
 	return _u
 }
 
@@ -135,20 +142,6 @@ func (_u *CharacterUpdate) ClearEye() *CharacterUpdate {
 	return _u
 }
 
-// SetUpdatedAt sets the "updated_at" field.
-func (_u *CharacterUpdate) SetUpdatedAt(v time.Time) *CharacterUpdate {
-	_u.mutation.SetUpdatedAt(v)
-	return _u
-}
-
-// SetNillableUpdatedAt sets the "updated_at" field if the given value is not nil.
-func (_u *CharacterUpdate) SetNillableUpdatedAt(v *time.Time) *CharacterUpdate {
-	if v != nil {
-		_u.SetUpdatedAt(*v)
-	}
-	return _u
-}
-
 // SetDeletedAt sets the "deleted_at" field.
 func (_u *CharacterUpdate) SetDeletedAt(v time.Time) *CharacterUpdate {
 	_u.mutation.SetDeletedAt(v)
@@ -212,6 +205,7 @@ func (_u *CharacterUpdate) RemoveMemoryBanks(v ...*MemoryBank) *CharacterUpdate 
 
 // Save executes the query and returns the number of nodes affected by the update operation.
 func (_u *CharacterUpdate) Save(ctx context.Context) (int, error) {
+	_u.defaults()
 	return withHooks(ctx, _u.sqlSave, _u.mutation, _u.hooks)
 }
 
@@ -234,6 +228,14 @@ func (_u *CharacterUpdate) Exec(ctx context.Context) error {
 func (_u *CharacterUpdate) ExecX(ctx context.Context) {
 	if err := _u.Exec(ctx); err != nil {
 		panic(err)
+	}
+}
+
+// defaults sets the default values of the builder before save.
+func (_u *CharacterUpdate) defaults() {
+	if _, ok := _u.mutation.UpdatedAt(); !ok {
+		v := character.UpdateDefaultUpdatedAt()
+		_u.mutation.SetUpdatedAt(v)
 	}
 }
 
@@ -263,6 +265,9 @@ func (_u *CharacterUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 				ps[i](selector)
 			}
 		}
+	}
+	if value, ok := _u.mutation.UpdatedAt(); ok {
+		_spec.SetField(character.FieldUpdatedAt, field.TypeTime, value)
 	}
 	if value, ok := _u.mutation.Name(); ok {
 		_spec.SetField(character.FieldName, field.TypeString, value)
@@ -302,9 +307,6 @@ func (_u *CharacterUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if _u.mutation.EyeCleared() {
 		_spec.ClearField(character.FieldEye, field.TypeJSON)
 	}
-	if value, ok := _u.mutation.UpdatedAt(); ok {
-		_spec.SetField(character.FieldUpdatedAt, field.TypeTime, value)
-	}
 	if value, ok := _u.mutation.DeletedAt(); ok {
 		_spec.SetField(character.FieldDeletedAt, field.TypeTime, value)
 	}
@@ -322,6 +324,7 @@ func (_u *CharacterUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 				IDSpec: sqlgraph.NewFieldSpec(memorybank.FieldID, field.TypeUUID),
 			},
 		}
+		edge.Schema = _u.schemaConfig.MemoryBank
 		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
 	}
 	if nodes := _u.mutation.RemovedMemoryBanksIDs(); len(nodes) > 0 && !_u.mutation.MemoryBanksCleared() {
@@ -335,6 +338,7 @@ func (_u *CharacterUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 				IDSpec: sqlgraph.NewFieldSpec(memorybank.FieldID, field.TypeUUID),
 			},
 		}
+		edge.Schema = _u.schemaConfig.MemoryBank
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
@@ -351,11 +355,14 @@ func (_u *CharacterUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 				IDSpec: sqlgraph.NewFieldSpec(memorybank.FieldID, field.TypeUUID),
 			},
 		}
+		edge.Schema = _u.schemaConfig.MemoryBank
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
 		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
+	_spec.Node.Schema = _u.schemaConfig.Character
+	ctx = internal.NewSchemaConfigContext(ctx, _u.schemaConfig)
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
 			err = &NotFoundError{character.Label}
@@ -374,6 +381,12 @@ type CharacterUpdateOne struct {
 	fields   []string
 	hooks    []Hook
 	mutation *CharacterMutation
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (_u *CharacterUpdateOne) SetUpdatedAt(v time.Time) *CharacterUpdateOne {
+	_u.mutation.SetUpdatedAt(v)
+	return _u
 }
 
 // SetName sets the "name" field.
@@ -480,20 +493,6 @@ func (_u *CharacterUpdateOne) ClearEye() *CharacterUpdateOne {
 	return _u
 }
 
-// SetUpdatedAt sets the "updated_at" field.
-func (_u *CharacterUpdateOne) SetUpdatedAt(v time.Time) *CharacterUpdateOne {
-	_u.mutation.SetUpdatedAt(v)
-	return _u
-}
-
-// SetNillableUpdatedAt sets the "updated_at" field if the given value is not nil.
-func (_u *CharacterUpdateOne) SetNillableUpdatedAt(v *time.Time) *CharacterUpdateOne {
-	if v != nil {
-		_u.SetUpdatedAt(*v)
-	}
-	return _u
-}
-
 // SetDeletedAt sets the "deleted_at" field.
 func (_u *CharacterUpdateOne) SetDeletedAt(v time.Time) *CharacterUpdateOne {
 	_u.mutation.SetDeletedAt(v)
@@ -570,6 +569,7 @@ func (_u *CharacterUpdateOne) Select(field string, fields ...string) *CharacterU
 
 // Save executes the query and returns the updated Character entity.
 func (_u *CharacterUpdateOne) Save(ctx context.Context) (*Character, error) {
+	_u.defaults()
 	return withHooks(ctx, _u.sqlSave, _u.mutation, _u.hooks)
 }
 
@@ -592,6 +592,14 @@ func (_u *CharacterUpdateOne) Exec(ctx context.Context) error {
 func (_u *CharacterUpdateOne) ExecX(ctx context.Context) {
 	if err := _u.Exec(ctx); err != nil {
 		panic(err)
+	}
+}
+
+// defaults sets the default values of the builder before save.
+func (_u *CharacterUpdateOne) defaults() {
+	if _, ok := _u.mutation.UpdatedAt(); !ok {
+		v := character.UpdateDefaultUpdatedAt()
+		_u.mutation.SetUpdatedAt(v)
 	}
 }
 
@@ -639,6 +647,9 @@ func (_u *CharacterUpdateOne) sqlSave(ctx context.Context) (_node *Character, er
 			}
 		}
 	}
+	if value, ok := _u.mutation.UpdatedAt(); ok {
+		_spec.SetField(character.FieldUpdatedAt, field.TypeTime, value)
+	}
 	if value, ok := _u.mutation.Name(); ok {
 		_spec.SetField(character.FieldName, field.TypeString, value)
 	}
@@ -677,9 +688,6 @@ func (_u *CharacterUpdateOne) sqlSave(ctx context.Context) (_node *Character, er
 	if _u.mutation.EyeCleared() {
 		_spec.ClearField(character.FieldEye, field.TypeJSON)
 	}
-	if value, ok := _u.mutation.UpdatedAt(); ok {
-		_spec.SetField(character.FieldUpdatedAt, field.TypeTime, value)
-	}
 	if value, ok := _u.mutation.DeletedAt(); ok {
 		_spec.SetField(character.FieldDeletedAt, field.TypeTime, value)
 	}
@@ -697,6 +705,7 @@ func (_u *CharacterUpdateOne) sqlSave(ctx context.Context) (_node *Character, er
 				IDSpec: sqlgraph.NewFieldSpec(memorybank.FieldID, field.TypeUUID),
 			},
 		}
+		edge.Schema = _u.schemaConfig.MemoryBank
 		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
 	}
 	if nodes := _u.mutation.RemovedMemoryBanksIDs(); len(nodes) > 0 && !_u.mutation.MemoryBanksCleared() {
@@ -710,6 +719,7 @@ func (_u *CharacterUpdateOne) sqlSave(ctx context.Context) (_node *Character, er
 				IDSpec: sqlgraph.NewFieldSpec(memorybank.FieldID, field.TypeUUID),
 			},
 		}
+		edge.Schema = _u.schemaConfig.MemoryBank
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
@@ -726,11 +736,14 @@ func (_u *CharacterUpdateOne) sqlSave(ctx context.Context) (_node *Character, er
 				IDSpec: sqlgraph.NewFieldSpec(memorybank.FieldID, field.TypeUUID),
 			},
 		}
+		edge.Schema = _u.schemaConfig.MemoryBank
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
 		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
+	_spec.Node.Schema = _u.schemaConfig.Character
+	ctx = internal.NewSchemaConfigContext(ctx, _u.schemaConfig)
 	_node = &Character{config: _u.config}
 	_spec.Assign = _node.assignValues
 	_spec.ScanValues = _node.scanValues

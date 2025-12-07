@@ -3,10 +3,16 @@ package processor
 import (
 	"fmt"
 	"log/slog"
+	"strings"
+	"sync"
+	"time"
 
 	demov1 "demo/api/generated/demo/v1"
+	"demo/internal/pipeline/interfaces"
 	"demo/internal/realtime/common"
+	"demo/internal/services/memory"
 
+	"github.com/google/uuid"
 	"github.com/openai/openai-go"
 )
 
@@ -63,7 +69,129 @@ func (p *PipelineMessageProcessor) onClientSessionStart(ctx *common.ConnectionCo
 	)
 
 	// 发送就绪消息
-	return p.sendResponseStart(ctx, reqID)
+	if err := p.sendResponseStart(ctx, reqID); err != nil {
+		return err
+	}
+
+	// 生成并发送打招呼消息（如果有 Memory Service 和 user ID）
+	return p.sendGreeting(ctx, reqID)
+}
+
+// sendGreeting 生成并发送打招呼消息
+func (p *PipelineMessageProcessor) sendGreeting(ctx *common.ConnectionContext, reqID string) error {
+	memoryService := p.handler.GetMemoryService()
+	character := p.handler.GetCharacter()
+	userID := p.handler.GetUserID()
+
+	// 如果缺少必要条件，跳过打招呼但仍发送 RESPONSE_END
+	if memoryService == nil || character == nil || userID == uuid.Nil {
+		p.logger.DebugContext(ctx.Context(), "Skipping greeting: missing prerequisites",
+			slog.Bool("has_memory_service", memoryService != nil),
+			slog.Bool("has_character", character != nil),
+			slog.Bool("has_user_id", userID != uuid.Nil))
+		// 即使跳过打招呼，也要发送 RESPONSE_END，让客户端知道 SESSION_START 流程结束
+		return p.sendResponseEnd(ctx, reqID)
+	}
+
+	p.logger.InfoContext(ctx.Context(), "Generating greeting message",
+		slog.String("character_id", character.ID.String()),
+		slog.String("user_id", userID.String()))
+
+	// 1. 生成打招呼提示词
+	clientTimezone := memory.GetCurrentTimezone()
+	greetingPrompt, err := memoryService.GenerateGreetingPrompt(
+		ctx.Context(),
+		character.ID,
+		userID,
+		clientTimezone,
+	)
+	if err != nil {
+		p.logger.ErrorContext(ctx.Context(), "Failed to generate greeting prompt",
+			slog.String("error", err.Error()))
+		// 生成提示词失败，仍需发送 RESPONSE_END
+		return p.sendResponseEnd(ctx, reqID)
+	}
+
+	// 2. 使用 LLM 生成打招呼消息
+	llmClient := p.handler.GetLLMClient()
+	responseChan := make(chan interfaces.LLMResponse, 10)
+	responseEndOnce := &sync.Once{}
+	sendResponseEnd := func() {
+		responseEndOnce.Do(func() {
+			if err := p.sendResponseEnd(ctx, reqID); err != nil {
+				p.logger.ErrorContext(ctx.Context(), "Failed to send greeting response end",
+					slog.String("req_id", reqID),
+					slog.String("error", err.Error()))
+			} else {
+				p.logger.DebugContext(ctx.Context(), "Greeting response end sent",
+					slog.String("req_id", reqID))
+			}
+		})
+	}
+
+	// 启动 LLM 调用
+	ctx.WaitGroupAdd()
+	go func() {
+		defer ctx.WaitGroupDone()
+		llmClient.SendMessage(openai.UserMessage(greetingPrompt), responseChan)
+	}()
+
+	// 3. 将 LLM 响应转发给客户端（作为 TEXT）
+	ctx.WaitGroupAdd()
+	go func() {
+		defer ctx.WaitGroupDone()
+		// 保证打招呼流程有明确的结束信号，便于客户端等待 RESPONSE_END
+		defer sendResponseEnd()
+
+		for {
+			select {
+			case <-ctx.Context().Done():
+				// 链路取消，仍然尝试发送结束信号
+				sendResponseEnd()
+				return
+			case resp, ok := <-responseChan:
+				if !ok {
+					// channel 关闭，发送结束信号
+					sendResponseEnd()
+					return
+				}
+
+				if resp.Error != nil {
+					p.logger.ErrorContext(ctx.Context(), "Greeting LLM error",
+						slog.String("error", resp.Error.Error()))
+					sendResponseEnd()
+					return
+				}
+
+				// 发送文本响应给客户端
+				if resp.Message != "" {
+					// 当响应类型为 complete 时，标记 isLast=true，方便客户端等待结束
+					isLast := resp.Type == interfaces.LLMResponseTypeComplete
+					p.sendText2Client(ctx, reqID, resp.Message, isLast)
+
+					// 如果已经是最后一条，直接结束循环，随后 defer 会发送 RESPONSE_END
+					if isLast {
+						sendResponseEnd()
+						return
+					}
+				}
+			}
+		}
+	}()
+
+	// 4. 超时保护：防止上游一直不关闭 channel，确保一定发送 RESPONSE_END
+	ctx.WaitGroupAdd()
+	go func() {
+		defer ctx.WaitGroupDone()
+		select {
+		case <-ctx.Context().Done():
+			sendResponseEnd()
+		case <-time.After(6 * time.Second):
+			sendResponseEnd()
+		}
+	}()
+
+	return nil
 }
 
 // onClientSessionEnd 处理会话结束
@@ -78,7 +206,52 @@ func (p *PipelineMessageProcessor) onClientSessionEnd(ctx *common.ConnectionCont
 		p.pipelineCleanup(ctx)
 	}
 
+	// 整合记忆（在会话结束时）
+	p.consolidateMemory(ctx)
+
 	return nil
+}
+
+// consolidateMemory 整合会话记忆
+func (p *PipelineMessageProcessor) consolidateMemory(ctx *common.ConnectionContext) {
+	memoryService := p.handler.GetMemoryService()
+	character := p.handler.GetCharacter()
+	userID := p.handler.GetUserID()
+	llmClient := p.handler.GetLLMClient()
+
+	// 检查前置条件
+	if memoryService == nil || character == nil || userID == uuid.Nil || llmClient == nil {
+		p.logger.DebugContext(ctx.Context(), "Skipping memory consolidation: missing prerequisites",
+			slog.Bool("has_memory_service", memoryService != nil),
+			slog.Bool("has_character", character != nil),
+			slog.Bool("has_user_id", userID != uuid.Nil),
+			slog.Bool("has_llm_client", llmClient != nil))
+		return
+	}
+
+	p.logger.InfoContext(ctx.Context(), "Starting memory consolidation",
+		slog.String("character_id", character.ID.String()),
+		slog.String("user_id", userID.String()))
+
+	// 调用 Memory Service 进行整合
+	err := memoryService.OnPipelineStop(
+		ctx.Context(),
+		character.ID,
+		userID,
+		llmClient,
+	)
+	if err != nil {
+		// 外键约束错误通常是 Character 或 User 已被删除（测试清理）
+		if strings.Contains(err.Error(), "foreign key constraint") {
+			p.logger.DebugContext(ctx.Context(), "Character or User deleted, skipping memory save")
+		} else {
+			p.logger.ErrorContext(ctx.Context(), "Failed to consolidate memory",
+				slog.String("error", err.Error()))
+		}
+		// 不阻止会话结束
+	} else {
+		p.logger.InfoContext(ctx.Context(), "Memory consolidation completed")
+	}
 }
 
 // onClientSpeechStart 处理开始说话（打断机制）

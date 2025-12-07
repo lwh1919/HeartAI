@@ -26,15 +26,31 @@ type MemoryBankCreate struct {
 	conflict []sql.ConflictOption
 }
 
-// SetCharacterID sets the "character_id" field.
-func (_c *MemoryBankCreate) SetCharacterID(v uuid.UUID) *MemoryBankCreate {
-	_c.mutation.SetCharacterID(v)
+// SetCreatedAt sets the "created_at" field.
+func (_c *MemoryBankCreate) SetCreatedAt(v time.Time) *MemoryBankCreate {
+	_c.mutation.SetCreatedAt(v)
 	return _c
 }
 
-// SetUserID sets the "user_id" field.
-func (_c *MemoryBankCreate) SetUserID(v uuid.UUID) *MemoryBankCreate {
-	_c.mutation.SetUserID(v)
+// SetNillableCreatedAt sets the "created_at" field if the given value is not nil.
+func (_c *MemoryBankCreate) SetNillableCreatedAt(v *time.Time) *MemoryBankCreate {
+	if v != nil {
+		_c.SetCreatedAt(*v)
+	}
+	return _c
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (_c *MemoryBankCreate) SetUpdatedAt(v time.Time) *MemoryBankCreate {
+	_c.mutation.SetUpdatedAt(v)
+	return _c
+}
+
+// SetNillableUpdatedAt sets the "updated_at" field if the given value is not nil.
+func (_c *MemoryBankCreate) SetNillableUpdatedAt(v *time.Time) *MemoryBankCreate {
+	if v != nil {
+		_c.SetUpdatedAt(*v)
+	}
 	return _c
 }
 
@@ -66,18 +82,6 @@ func (_c *MemoryBankCreate) SetNillableSummaryLastRound(v *string) *MemoryBankCr
 	return _c
 }
 
-// SetCreatedAt sets the "created_at" field.
-func (_c *MemoryBankCreate) SetCreatedAt(v time.Time) *MemoryBankCreate {
-	_c.mutation.SetCreatedAt(v)
-	return _c
-}
-
-// SetUpdatedAt sets the "updated_at" field.
-func (_c *MemoryBankCreate) SetUpdatedAt(v time.Time) *MemoryBankCreate {
-	_c.mutation.SetUpdatedAt(v)
-	return _c
-}
-
 // SetID sets the "id" field.
 func (_c *MemoryBankCreate) SetID(v uuid.UUID) *MemoryBankCreate {
 	_c.mutation.SetID(v)
@@ -92,9 +96,37 @@ func (_c *MemoryBankCreate) SetNillableID(v *uuid.UUID) *MemoryBankCreate {
 	return _c
 }
 
+// SetCharacterID sets the "character" edge to the Character entity by ID.
+func (_c *MemoryBankCreate) SetCharacterID(id uuid.UUID) *MemoryBankCreate {
+	_c.mutation.SetCharacterID(id)
+	return _c
+}
+
+// SetNillableCharacterID sets the "character" edge to the Character entity by ID if the given value is not nil.
+func (_c *MemoryBankCreate) SetNillableCharacterID(id *uuid.UUID) *MemoryBankCreate {
+	if id != nil {
+		_c = _c.SetCharacterID(*id)
+	}
+	return _c
+}
+
 // SetCharacter sets the "character" edge to the Character entity.
 func (_c *MemoryBankCreate) SetCharacter(v *Character) *MemoryBankCreate {
 	return _c.SetCharacterID(v.ID)
+}
+
+// SetUserID sets the "user" edge to the User entity by ID.
+func (_c *MemoryBankCreate) SetUserID(id uuid.UUID) *MemoryBankCreate {
+	_c.mutation.SetUserID(id)
+	return _c
+}
+
+// SetNillableUserID sets the "user" edge to the User entity by ID if the given value is not nil.
+func (_c *MemoryBankCreate) SetNillableUserID(id *uuid.UUID) *MemoryBankCreate {
+	if id != nil {
+		_c = _c.SetUserID(*id)
+	}
+	return _c
 }
 
 // SetUser sets the "user" edge to the User entity.
@@ -137,6 +169,14 @@ func (_c *MemoryBankCreate) ExecX(ctx context.Context) {
 
 // defaults sets the default values of the builder before save.
 func (_c *MemoryBankCreate) defaults() {
+	if _, ok := _c.mutation.CreatedAt(); !ok {
+		v := memorybank.DefaultCreatedAt()
+		_c.mutation.SetCreatedAt(v)
+	}
+	if _, ok := _c.mutation.UpdatedAt(); !ok {
+		v := memorybank.DefaultUpdatedAt()
+		_c.mutation.SetUpdatedAt(v)
+	}
 	if _, ok := _c.mutation.SummaryMemories(); !ok {
 		v := memorybank.DefaultSummaryMemories
 		_c.mutation.SetSummaryMemories(v)
@@ -153,29 +193,17 @@ func (_c *MemoryBankCreate) defaults() {
 
 // check runs all checks and user-defined validators on the builder.
 func (_c *MemoryBankCreate) check() error {
-	if _, ok := _c.mutation.CharacterID(); !ok {
-		return &ValidationError{Name: "character_id", err: errors.New(`ent: missing required field "MemoryBank.character_id"`)}
-	}
-	if _, ok := _c.mutation.UserID(); !ok {
-		return &ValidationError{Name: "user_id", err: errors.New(`ent: missing required field "MemoryBank.user_id"`)}
-	}
-	if _, ok := _c.mutation.SummaryMemories(); !ok {
-		return &ValidationError{Name: "summary_memories", err: errors.New(`ent: missing required field "MemoryBank.summary_memories"`)}
-	}
-	if _, ok := _c.mutation.SummaryLastRound(); !ok {
-		return &ValidationError{Name: "summary_last_round", err: errors.New(`ent: missing required field "MemoryBank.summary_last_round"`)}
-	}
 	if _, ok := _c.mutation.CreatedAt(); !ok {
 		return &ValidationError{Name: "created_at", err: errors.New(`ent: missing required field "MemoryBank.created_at"`)}
 	}
 	if _, ok := _c.mutation.UpdatedAt(); !ok {
 		return &ValidationError{Name: "updated_at", err: errors.New(`ent: missing required field "MemoryBank.updated_at"`)}
 	}
-	if len(_c.mutation.CharacterIDs()) == 0 {
-		return &ValidationError{Name: "character", err: errors.New(`ent: missing required edge "MemoryBank.character"`)}
+	if _, ok := _c.mutation.SummaryMemories(); !ok {
+		return &ValidationError{Name: "summary_memories", err: errors.New(`ent: missing required field "MemoryBank.summary_memories"`)}
 	}
-	if len(_c.mutation.UserIDs()) == 0 {
-		return &ValidationError{Name: "user", err: errors.New(`ent: missing required edge "MemoryBank.user"`)}
+	if _, ok := _c.mutation.SummaryLastRound(); !ok {
+		return &ValidationError{Name: "summary_last_round", err: errors.New(`ent: missing required field "MemoryBank.summary_last_round"`)}
 	}
 	return nil
 }
@@ -208,18 +236,11 @@ func (_c *MemoryBankCreate) createSpec() (*MemoryBank, *sqlgraph.CreateSpec) {
 		_node = &MemoryBank{config: _c.config}
 		_spec = sqlgraph.NewCreateSpec(memorybank.Table, sqlgraph.NewFieldSpec(memorybank.FieldID, field.TypeUUID))
 	)
+	_spec.Schema = _c.schemaConfig.MemoryBank
 	_spec.OnConflict = _c.conflict
 	if id, ok := _c.mutation.ID(); ok {
 		_node.ID = id
 		_spec.ID.Value = &id
-	}
-	if value, ok := _c.mutation.SummaryMemories(); ok {
-		_spec.SetField(memorybank.FieldSummaryMemories, field.TypeString, value)
-		_node.SummaryMemories = value
-	}
-	if value, ok := _c.mutation.SummaryLastRound(); ok {
-		_spec.SetField(memorybank.FieldSummaryLastRound, field.TypeString, value)
-		_node.SummaryLastRound = value
 	}
 	if value, ok := _c.mutation.CreatedAt(); ok {
 		_spec.SetField(memorybank.FieldCreatedAt, field.TypeTime, value)
@@ -228,6 +249,14 @@ func (_c *MemoryBankCreate) createSpec() (*MemoryBank, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.UpdatedAt(); ok {
 		_spec.SetField(memorybank.FieldUpdatedAt, field.TypeTime, value)
 		_node.UpdatedAt = value
+	}
+	if value, ok := _c.mutation.SummaryMemories(); ok {
+		_spec.SetField(memorybank.FieldSummaryMemories, field.TypeString, value)
+		_node.SummaryMemories = value
+	}
+	if value, ok := _c.mutation.SummaryLastRound(); ok {
+		_spec.SetField(memorybank.FieldSummaryLastRound, field.TypeString, value)
+		_node.SummaryLastRound = value
 	}
 	if nodes := _c.mutation.CharacterIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
@@ -240,10 +269,11 @@ func (_c *MemoryBankCreate) createSpec() (*MemoryBank, *sqlgraph.CreateSpec) {
 				IDSpec: sqlgraph.NewFieldSpec(character.FieldID, field.TypeUUID),
 			},
 		}
+		edge.Schema = _c.schemaConfig.MemoryBank
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
-		_node.CharacterID = nodes[0]
+		_node.character = &nodes[0]
 		_spec.Edges = append(_spec.Edges, edge)
 	}
 	if nodes := _c.mutation.UserIDs(); len(nodes) > 0 {
@@ -257,10 +287,11 @@ func (_c *MemoryBankCreate) createSpec() (*MemoryBank, *sqlgraph.CreateSpec) {
 				IDSpec: sqlgraph.NewFieldSpec(user.FieldID, field.TypeUUID),
 			},
 		}
+		edge.Schema = _c.schemaConfig.MemoryBank
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
-		_node.UserID = nodes[0]
+		_node.user = &nodes[0]
 		_spec.Edges = append(_spec.Edges, edge)
 	}
 	return _node, _spec
@@ -270,7 +301,7 @@ func (_c *MemoryBankCreate) createSpec() (*MemoryBank, *sqlgraph.CreateSpec) {
 // of the `INSERT` statement. For example:
 //
 //	client.MemoryBank.Create().
-//		SetCharacterID(v).
+//		SetCreatedAt(v).
 //		OnConflict(
 //			// Update the row with the new values
 //			// the was proposed for insertion.
@@ -279,7 +310,7 @@ func (_c *MemoryBankCreate) createSpec() (*MemoryBank, *sqlgraph.CreateSpec) {
 //		// Override some of the fields with custom
 //		// update values.
 //		Update(func(u *ent.MemoryBankUpsert) {
-//			SetCharacterID(v+v).
+//			SetCreatedAt(v+v).
 //		}).
 //		Exec(ctx)
 func (_c *MemoryBankCreate) OnConflict(opts ...sql.ConflictOption) *MemoryBankUpsertOne {
@@ -315,27 +346,15 @@ type (
 	}
 )
 
-// SetCharacterID sets the "character_id" field.
-func (u *MemoryBankUpsert) SetCharacterID(v uuid.UUID) *MemoryBankUpsert {
-	u.Set(memorybank.FieldCharacterID, v)
+// SetUpdatedAt sets the "updated_at" field.
+func (u *MemoryBankUpsert) SetUpdatedAt(v time.Time) *MemoryBankUpsert {
+	u.Set(memorybank.FieldUpdatedAt, v)
 	return u
 }
 
-// UpdateCharacterID sets the "character_id" field to the value that was provided on create.
-func (u *MemoryBankUpsert) UpdateCharacterID() *MemoryBankUpsert {
-	u.SetExcluded(memorybank.FieldCharacterID)
-	return u
-}
-
-// SetUserID sets the "user_id" field.
-func (u *MemoryBankUpsert) SetUserID(v uuid.UUID) *MemoryBankUpsert {
-	u.Set(memorybank.FieldUserID, v)
-	return u
-}
-
-// UpdateUserID sets the "user_id" field to the value that was provided on create.
-func (u *MemoryBankUpsert) UpdateUserID() *MemoryBankUpsert {
-	u.SetExcluded(memorybank.FieldUserID)
+// UpdateUpdatedAt sets the "updated_at" field to the value that was provided on create.
+func (u *MemoryBankUpsert) UpdateUpdatedAt() *MemoryBankUpsert {
+	u.SetExcluded(memorybank.FieldUpdatedAt)
 	return u
 }
 
@@ -360,18 +379,6 @@ func (u *MemoryBankUpsert) SetSummaryLastRound(v string) *MemoryBankUpsert {
 // UpdateSummaryLastRound sets the "summary_last_round" field to the value that was provided on create.
 func (u *MemoryBankUpsert) UpdateSummaryLastRound() *MemoryBankUpsert {
 	u.SetExcluded(memorybank.FieldSummaryLastRound)
-	return u
-}
-
-// SetUpdatedAt sets the "updated_at" field.
-func (u *MemoryBankUpsert) SetUpdatedAt(v time.Time) *MemoryBankUpsert {
-	u.Set(memorybank.FieldUpdatedAt, v)
-	return u
-}
-
-// UpdateUpdatedAt sets the "updated_at" field to the value that was provided on create.
-func (u *MemoryBankUpsert) UpdateUpdatedAt() *MemoryBankUpsert {
-	u.SetExcluded(memorybank.FieldUpdatedAt)
 	return u
 }
 
@@ -426,31 +433,17 @@ func (u *MemoryBankUpsertOne) Update(set func(*MemoryBankUpsert)) *MemoryBankUps
 	return u
 }
 
-// SetCharacterID sets the "character_id" field.
-func (u *MemoryBankUpsertOne) SetCharacterID(v uuid.UUID) *MemoryBankUpsertOne {
+// SetUpdatedAt sets the "updated_at" field.
+func (u *MemoryBankUpsertOne) SetUpdatedAt(v time.Time) *MemoryBankUpsertOne {
 	return u.Update(func(s *MemoryBankUpsert) {
-		s.SetCharacterID(v)
+		s.SetUpdatedAt(v)
 	})
 }
 
-// UpdateCharacterID sets the "character_id" field to the value that was provided on create.
-func (u *MemoryBankUpsertOne) UpdateCharacterID() *MemoryBankUpsertOne {
+// UpdateUpdatedAt sets the "updated_at" field to the value that was provided on create.
+func (u *MemoryBankUpsertOne) UpdateUpdatedAt() *MemoryBankUpsertOne {
 	return u.Update(func(s *MemoryBankUpsert) {
-		s.UpdateCharacterID()
-	})
-}
-
-// SetUserID sets the "user_id" field.
-func (u *MemoryBankUpsertOne) SetUserID(v uuid.UUID) *MemoryBankUpsertOne {
-	return u.Update(func(s *MemoryBankUpsert) {
-		s.SetUserID(v)
-	})
-}
-
-// UpdateUserID sets the "user_id" field to the value that was provided on create.
-func (u *MemoryBankUpsertOne) UpdateUserID() *MemoryBankUpsertOne {
-	return u.Update(func(s *MemoryBankUpsert) {
-		s.UpdateUserID()
+		s.UpdateUpdatedAt()
 	})
 }
 
@@ -479,20 +472,6 @@ func (u *MemoryBankUpsertOne) SetSummaryLastRound(v string) *MemoryBankUpsertOne
 func (u *MemoryBankUpsertOne) UpdateSummaryLastRound() *MemoryBankUpsertOne {
 	return u.Update(func(s *MemoryBankUpsert) {
 		s.UpdateSummaryLastRound()
-	})
-}
-
-// SetUpdatedAt sets the "updated_at" field.
-func (u *MemoryBankUpsertOne) SetUpdatedAt(v time.Time) *MemoryBankUpsertOne {
-	return u.Update(func(s *MemoryBankUpsert) {
-		s.SetUpdatedAt(v)
-	})
-}
-
-// UpdateUpdatedAt sets the "updated_at" field to the value that was provided on create.
-func (u *MemoryBankUpsertOne) UpdateUpdatedAt() *MemoryBankUpsertOne {
-	return u.Update(func(s *MemoryBankUpsert) {
-		s.UpdateUpdatedAt()
 	})
 }
 
@@ -632,7 +611,7 @@ func (_c *MemoryBankCreateBulk) ExecX(ctx context.Context) {
 //		// Override some of the fields with custom
 //		// update values.
 //		Update(func(u *ent.MemoryBankUpsert) {
-//			SetCharacterID(v+v).
+//			SetCreatedAt(v+v).
 //		}).
 //		Exec(ctx)
 func (_c *MemoryBankCreateBulk) OnConflict(opts ...sql.ConflictOption) *MemoryBankUpsertBulk {
@@ -714,31 +693,17 @@ func (u *MemoryBankUpsertBulk) Update(set func(*MemoryBankUpsert)) *MemoryBankUp
 	return u
 }
 
-// SetCharacterID sets the "character_id" field.
-func (u *MemoryBankUpsertBulk) SetCharacterID(v uuid.UUID) *MemoryBankUpsertBulk {
+// SetUpdatedAt sets the "updated_at" field.
+func (u *MemoryBankUpsertBulk) SetUpdatedAt(v time.Time) *MemoryBankUpsertBulk {
 	return u.Update(func(s *MemoryBankUpsert) {
-		s.SetCharacterID(v)
+		s.SetUpdatedAt(v)
 	})
 }
 
-// UpdateCharacterID sets the "character_id" field to the value that was provided on create.
-func (u *MemoryBankUpsertBulk) UpdateCharacterID() *MemoryBankUpsertBulk {
+// UpdateUpdatedAt sets the "updated_at" field to the value that was provided on create.
+func (u *MemoryBankUpsertBulk) UpdateUpdatedAt() *MemoryBankUpsertBulk {
 	return u.Update(func(s *MemoryBankUpsert) {
-		s.UpdateCharacterID()
-	})
-}
-
-// SetUserID sets the "user_id" field.
-func (u *MemoryBankUpsertBulk) SetUserID(v uuid.UUID) *MemoryBankUpsertBulk {
-	return u.Update(func(s *MemoryBankUpsert) {
-		s.SetUserID(v)
-	})
-}
-
-// UpdateUserID sets the "user_id" field to the value that was provided on create.
-func (u *MemoryBankUpsertBulk) UpdateUserID() *MemoryBankUpsertBulk {
-	return u.Update(func(s *MemoryBankUpsert) {
-		s.UpdateUserID()
+		s.UpdateUpdatedAt()
 	})
 }
 
@@ -767,20 +732,6 @@ func (u *MemoryBankUpsertBulk) SetSummaryLastRound(v string) *MemoryBankUpsertBu
 func (u *MemoryBankUpsertBulk) UpdateSummaryLastRound() *MemoryBankUpsertBulk {
 	return u.Update(func(s *MemoryBankUpsert) {
 		s.UpdateSummaryLastRound()
-	})
-}
-
-// SetUpdatedAt sets the "updated_at" field.
-func (u *MemoryBankUpsertBulk) SetUpdatedAt(v time.Time) *MemoryBankUpsertBulk {
-	return u.Update(func(s *MemoryBankUpsert) {
-		s.SetUpdatedAt(v)
-	})
-}
-
-// UpdateUpdatedAt sets the "updated_at" field to the value that was provided on create.
-func (u *MemoryBankUpsertBulk) UpdateUpdatedAt() *MemoryBankUpsertBulk {
-	return u.Update(func(s *MemoryBankUpsert) {
-		s.UpdateUpdatedAt()
 	})
 }
 

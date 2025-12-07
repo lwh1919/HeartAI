@@ -10,56 +10,101 @@ import (
 )
 
 // pipelineProcessResponse 消费 Pipeline 响应并分发到客户端
-// 参考 backend-ng/internal/realtime/servers/pipeline/request.go:441-453
+// 参考 backend-ng/internal/realtime/servers/pipeline/request.go:441-526
+//
+// 重要：不在 defer 中 cleanup！cleanup 应该由以下调用：
+// 1. pipelineComplete (正常结束)
+// 2. onClientTextInput (打断)
+// 3. onClientSessionEnd (会话结束)
+// 4. StopConnection (连接关闭)
 func (p *PipelineMessageProcessor) pipelineProcessResponse(ctx *common.ConnectionContext) {
-
 	p.mu.RLock()
 	responseCh := p.pipelineResponseCh
+	processingCtx := p.processingCtx
 	p.mu.RUnlock()
 
 	if responseCh == nil {
 		p.logger.ErrorContext(ctx.Context(), "Response channel not initialized")
-		// 报告初始化错误
-		ctx.Report(&common.ReportError{
-			Error: fmt.Errorf("response channel not initialized"),
-		})
 		return
 	}
 
-	for resp := range responseCh {
-		// 处理响应中的错误
-		if resp.Error != nil {
-			p.logger.ErrorContext(ctx.Context(), "Pipeline response contains error",
-				slog.String("error", resp.Error.Error()),
-				slog.String("req_id", resp.ReqID))
-
-			// 发送错误消息到客户端
-			if err := p.sendError(ctx, resp.ReqID, "pipeline_error", resp.Error.Error()); err != nil {
-				p.logger.ErrorContext(ctx.Context(), "Failed to send error message",
-					slog.String("error", err.Error()))
-			}
-
-			// 报告 Pipeline 错误（非致命，继续处理）
-			// 注意：这里不报告 ReportError，因为可能只是单个请求的错误
-			continue
-		}
-
-		// 分发响应
-		if err := p.dispatchResponse(ctx, resp); err != nil {
-			p.logger.ErrorContext(ctx.Context(), "Failed to dispatch response",
-				slog.String("error", err.Error()),
-				slog.String("type", string(resp.ResponseType)))
-
-			// 如果分发失败，可能是 WebSocket 连接问题
-			// 这是一个严重错误，应该报告
-			ctx.Report(&common.ReportError{
-				Error: fmt.Errorf("failed to dispatch response: %w", err),
-			})
-			return
-		}
+	if processingCtx == nil {
+		p.logger.WarnContext(ctx.Context(), "Processing context is nil")
+		return
 	}
 
-	p.logger.InfoContext(ctx.Context(), "Pipeline response processing completed")
+	// 获取当前 reqID，用于在 context 取消时发送 RESPONSE_END
+	p.mu.RLock()
+	reqID := p.currentReqID
+	p.mu.RUnlock()
+
+	for {
+		select {
+		case <-ctx.Context().Done():
+			p.logger.InfoContext(ctx.Context(), "Response consumer: connection context cancelled")
+			return
+
+		case <-processingCtx.Done():
+			p.logger.WarnContext(ctx.Context(), "Response consumer: processing context cancelled")
+			// 发送 RESPONSE_END，让客户端知道这个请求被打断了
+			if reqID != "" {
+				_ = p.sendResponseEnd(ctx, reqID)
+			}
+			return
+
+		case resp, ok := <-responseCh:
+			if !ok {
+				p.logger.InfoContext(ctx.Context(), "Response channel closed")
+				return
+			}
+
+			// 处理响应中的错误
+			if resp.Error != nil {
+				p.logger.ErrorContext(ctx.Context(), "Pipeline response error",
+					slog.String("error", resp.Error.Error()),
+					slog.String("req_id", resp.ReqID))
+
+				if err := p.sendError(ctx, resp.ReqID, "pipeline_error", resp.Error.Error()); err != nil {
+					p.logger.ErrorContext(ctx.Context(), "Failed to send error",
+						slog.String("error", err.Error()))
+				}
+				continue
+			}
+
+			// 分发响应
+			if err := p.dispatchResponse(ctx, resp); err != nil {
+				p.logger.ErrorContext(ctx.Context(), "Failed to dispatch response",
+					slog.String("error", err.Error()),
+					slog.String("type", string(resp.ResponseType)))
+				continue
+			}
+
+			// 关键：当 IsLast 为 true 时，发送 RESPONSE_END 并退出
+			// 参考 backend-ng: response.IsLast -> pipelineComplete -> sendResponseEnd
+			if resp.IsLast {
+				p.pipelineComplete(ctx, resp.ReqID)
+				return
+			}
+		}
+	}
+}
+
+// pipelineComplete Pipeline 处理完成，发送 RESPONSE_END 并清理资源
+// 参考 backend-ng/internal/realtime/servers/pipeline/request.go:367-393
+func (p *PipelineMessageProcessor) pipelineComplete(ctx *common.ConnectionContext, reqID string) {
+	p.logger.InfoContext(ctx.Context(), "Pipeline complete",
+		slog.String("req_id", reqID))
+
+	if err := p.sendResponseEnd(ctx, reqID); err != nil {
+		p.logger.ErrorContext(ctx.Context(), "Failed to send response end",
+			slog.String("error", err.Error()),
+			slog.String("req_id", reqID))
+	}
+
+	// 清理 Pipeline 资源（参考 backend-ng）
+	p.pipelineCleanup(ctx)
+
+	p.started = false
 }
 
 // dispatchResponse 分发响应到对应的处理器

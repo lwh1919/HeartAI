@@ -18,8 +18,12 @@ import (
 type Character struct {
 	config `json:"-"`
 	// ID of the ent.
-	// 角色唯一标识
+	// 唯一标识
 	ID uuid.UUID `json:"id,omitempty"`
+	// 创建时间
+	CreatedAt time.Time `json:"created_at,omitempty"`
+	// 更新时间
+	UpdatedAt time.Time `json:"updated_at,omitempty"`
 	// 角色名称
 	Name string `json:"name,omitempty"`
 	// 角色简介
@@ -30,45 +34,14 @@ type Character struct {
 	Language character.Language `json:"language,omitempty"`
 	// 场景数组，JSON格式
 	Scene []string `json:"scene,omitempty"`
-	// LLM 配置，格式：{
-	// 				"provider": "doubao",
-	// 				"model": "",
-	// 				"api_url": "",
-	// 				"api_key": "sk-xxx",
-	// 				"temperature": 0.7,
-	// 				"max_tokens": 1000
-	// 			}
+	// LLM 配置
 	Brain map[string]interface{} `json:"brain,omitempty"`
-	// TTS 配置，格式：{
-	// 				"provider": "doubao",
-	// 				"speaker_id": "S_xxx",
-	// 				"api_url": "wss://openspeech.bytedance.com",
-	// 				"api_key": "xxx",
-	// 				"speech_rate": 0,
-	// 				"pitch_rate": 0
-	// 			}
+	// TTS 配置
 	Voice map[string]interface{} `json:"voice,omitempty"`
-	// ASR 配置，格式：{
-	// 				"provider": "qwen",
-	// 				"model": "whisper-1",
-	// 				"api_url": "",
-	// 				"api_key": "sk-xxx",
-	// 				"language": "zh"
-	// 			}
+	// ASR 配置
 	Ear map[string]interface{} `json:"ear,omitempty"`
-	// VLM 配置（异步视觉理解），格式：{
-	// 				"enabled": true,
-	// 				"provider": "qwen",
-	// 				"model": "",
-	// 				"api_url": "",
-	// 				"api_key": "sk-xxx",
-	// 				"prompt": ""
-	// 			}
+	// VLM 配置
 	Eye map[string]interface{} `json:"eye,omitempty"`
-	// 创建时间
-	CreatedAt time.Time `json:"created_at,omitempty"`
-	// 更新时间
-	UpdatedAt time.Time `json:"updated_at,omitempty"`
 	// 删除时间（软删除）
 	DeletedAt *time.Time `json:"deleted_at,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
@@ -79,7 +52,7 @@ type Character struct {
 
 // CharacterEdges holds the relations/edges for other nodes in the graph.
 type CharacterEdges struct {
-	// 角色的记忆库
+	// MemoryBanks holds the value of the memory_banks edge.
 	MemoryBanks []*MemoryBank `json:"memory_banks,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
@@ -128,6 +101,18 @@ func (_m *Character) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field id", values[i])
 			} else if value != nil {
 				_m.ID = *value
+			}
+		case character.FieldCreatedAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field created_at", values[i])
+			} else if value.Valid {
+				_m.CreatedAt = value.Time
+			}
+		case character.FieldUpdatedAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field updated_at", values[i])
+			} else if value.Valid {
+				_m.UpdatedAt = value.Time
 			}
 		case character.FieldName:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -193,18 +178,6 @@ func (_m *Character) assignValues(columns []string, values []any) error {
 					return fmt.Errorf("unmarshal field eye: %w", err)
 				}
 			}
-		case character.FieldCreatedAt:
-			if value, ok := values[i].(*sql.NullTime); !ok {
-				return fmt.Errorf("unexpected type %T for field created_at", values[i])
-			} else if value.Valid {
-				_m.CreatedAt = value.Time
-			}
-		case character.FieldUpdatedAt:
-			if value, ok := values[i].(*sql.NullTime); !ok {
-				return fmt.Errorf("unexpected type %T for field updated_at", values[i])
-			} else if value.Valid {
-				_m.UpdatedAt = value.Time
-			}
 		case character.FieldDeletedAt:
 			if value, ok := values[i].(*sql.NullTime); !ok {
 				return fmt.Errorf("unexpected type %T for field deleted_at", values[i])
@@ -253,6 +226,12 @@ func (_m *Character) String() string {
 	var builder strings.Builder
 	builder.WriteString("Character(")
 	builder.WriteString(fmt.Sprintf("id=%v, ", _m.ID))
+	builder.WriteString("created_at=")
+	builder.WriteString(_m.CreatedAt.Format(time.ANSIC))
+	builder.WriteString(", ")
+	builder.WriteString("updated_at=")
+	builder.WriteString(_m.UpdatedAt.Format(time.ANSIC))
+	builder.WriteString(", ")
 	builder.WriteString("name=")
 	builder.WriteString(_m.Name)
 	builder.WriteString(", ")
@@ -279,12 +258,6 @@ func (_m *Character) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("eye=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Eye))
-	builder.WriteString(", ")
-	builder.WriteString("created_at=")
-	builder.WriteString(_m.CreatedAt.Format(time.ANSIC))
-	builder.WriteString(", ")
-	builder.WriteString("updated_at=")
-	builder.WriteString(_m.UpdatedAt.Format(time.ANSIC))
 	builder.WriteString(", ")
 	if v := _m.DeletedAt; v != nil {
 		builder.WriteString("deleted_at=")

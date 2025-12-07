@@ -3,6 +3,8 @@
 package memorybank
 
 import (
+	"time"
+
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"github.com/google/uuid"
@@ -13,18 +15,14 @@ const (
 	Label = "memory_bank"
 	// FieldID holds the string denoting the id field in the database.
 	FieldID = "id"
-	// FieldCharacterID holds the string denoting the character_id field in the database.
-	FieldCharacterID = "character_id"
-	// FieldUserID holds the string denoting the user_id field in the database.
-	FieldUserID = "user_id"
-	// FieldSummaryMemories holds the string denoting the summary_memories field in the database.
-	FieldSummaryMemories = "summary_memories"
-	// FieldSummaryLastRound holds the string denoting the summary_last_round field in the database.
-	FieldSummaryLastRound = "summary_last_round"
 	// FieldCreatedAt holds the string denoting the created_at field in the database.
 	FieldCreatedAt = "created_at"
 	// FieldUpdatedAt holds the string denoting the updated_at field in the database.
 	FieldUpdatedAt = "updated_at"
+	// FieldSummaryMemories holds the string denoting the summary_memories field in the database.
+	FieldSummaryMemories = "summary_memories"
+	// FieldSummaryLastRound holds the string denoting the summary_last_round field in the database.
+	FieldSummaryLastRound = "summary_last_round"
 	// EdgeCharacter holds the string denoting the character edge name in mutations.
 	EdgeCharacter = "character"
 	// EdgeUser holds the string denoting the user edge name in mutations.
@@ -37,25 +35,30 @@ const (
 	// It exists in this package in order to avoid circular dependency with the "character" package.
 	CharacterInverseTable = "characters"
 	// CharacterColumn is the table column denoting the character relation/edge.
-	CharacterColumn = "character_id"
+	CharacterColumn = "character"
 	// UserTable is the table that holds the user relation/edge.
 	UserTable = "memory_banks"
 	// UserInverseTable is the table name for the User entity.
 	// It exists in this package in order to avoid circular dependency with the "user" package.
 	UserInverseTable = "users"
 	// UserColumn is the table column denoting the user relation/edge.
-	UserColumn = "user_id"
+	UserColumn = "user"
 )
 
 // Columns holds all SQL columns for memorybank fields.
 var Columns = []string{
 	FieldID,
-	FieldCharacterID,
-	FieldUserID,
-	FieldSummaryMemories,
-	FieldSummaryLastRound,
 	FieldCreatedAt,
 	FieldUpdatedAt,
+	FieldSummaryMemories,
+	FieldSummaryLastRound,
+}
+
+// ForeignKeys holds the SQL foreign-keys that are owned by the "memory_banks"
+// table and are not defined as standalone fields in the schema.
+var ForeignKeys = []string{
+	"character",
+	"user",
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -65,10 +68,21 @@ func ValidColumn(column string) bool {
 			return true
 		}
 	}
+	for i := range ForeignKeys {
+		if column == ForeignKeys[i] {
+			return true
+		}
+	}
 	return false
 }
 
 var (
+	// DefaultCreatedAt holds the default value on creation for the "created_at" field.
+	DefaultCreatedAt func() time.Time
+	// DefaultUpdatedAt holds the default value on creation for the "updated_at" field.
+	DefaultUpdatedAt func() time.Time
+	// UpdateDefaultUpdatedAt holds the default value on update for the "updated_at" field.
+	UpdateDefaultUpdatedAt func() time.Time
 	// DefaultSummaryMemories holds the default value on creation for the "summary_memories" field.
 	DefaultSummaryMemories string
 	// DefaultSummaryLastRound holds the default value on creation for the "summary_last_round" field.
@@ -85,14 +99,14 @@ func ByID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldID, opts...).ToFunc()
 }
 
-// ByCharacterID orders the results by the character_id field.
-func ByCharacterID(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldCharacterID, opts...).ToFunc()
+// ByCreatedAt orders the results by the created_at field.
+func ByCreatedAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldCreatedAt, opts...).ToFunc()
 }
 
-// ByUserID orders the results by the user_id field.
-func ByUserID(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldUserID, opts...).ToFunc()
+// ByUpdatedAt orders the results by the updated_at field.
+func ByUpdatedAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldUpdatedAt, opts...).ToFunc()
 }
 
 // BySummaryMemories orders the results by the summary_memories field.
@@ -103,16 +117,6 @@ func BySummaryMemories(opts ...sql.OrderTermOption) OrderOption {
 // BySummaryLastRound orders the results by the summary_last_round field.
 func BySummaryLastRound(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldSummaryLastRound, opts...).ToFunc()
-}
-
-// ByCreatedAt orders the results by the created_at field.
-func ByCreatedAt(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldCreatedAt, opts...).ToFunc()
-}
-
-// ByUpdatedAt orders the results by the updated_at field.
-func ByUpdatedAt(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldUpdatedAt, opts...).ToFunc()
 }
 
 // ByCharacterField orders the results by character field.

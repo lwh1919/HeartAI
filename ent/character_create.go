@@ -25,6 +25,34 @@ type CharacterCreate struct {
 	conflict []sql.ConflictOption
 }
 
+// SetCreatedAt sets the "created_at" field.
+func (_c *CharacterCreate) SetCreatedAt(v time.Time) *CharacterCreate {
+	_c.mutation.SetCreatedAt(v)
+	return _c
+}
+
+// SetNillableCreatedAt sets the "created_at" field if the given value is not nil.
+func (_c *CharacterCreate) SetNillableCreatedAt(v *time.Time) *CharacterCreate {
+	if v != nil {
+		_c.SetCreatedAt(*v)
+	}
+	return _c
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (_c *CharacterCreate) SetUpdatedAt(v time.Time) *CharacterCreate {
+	_c.mutation.SetUpdatedAt(v)
+	return _c
+}
+
+// SetNillableUpdatedAt sets the "updated_at" field if the given value is not nil.
+func (_c *CharacterCreate) SetNillableUpdatedAt(v *time.Time) *CharacterCreate {
+	if v != nil {
+		_c.SetUpdatedAt(*v)
+	}
+	return _c
+}
+
 // SetName sets the "name" field.
 func (_c *CharacterCreate) SetName(v string) *CharacterCreate {
 	_c.mutation.SetName(v)
@@ -100,18 +128,6 @@ func (_c *CharacterCreate) SetEar(v map[string]interface{}) *CharacterCreate {
 // SetEye sets the "eye" field.
 func (_c *CharacterCreate) SetEye(v map[string]interface{}) *CharacterCreate {
 	_c.mutation.SetEye(v)
-	return _c
-}
-
-// SetCreatedAt sets the "created_at" field.
-func (_c *CharacterCreate) SetCreatedAt(v time.Time) *CharacterCreate {
-	_c.mutation.SetCreatedAt(v)
-	return _c
-}
-
-// SetUpdatedAt sets the "updated_at" field.
-func (_c *CharacterCreate) SetUpdatedAt(v time.Time) *CharacterCreate {
-	_c.mutation.SetUpdatedAt(v)
 	return _c
 }
 
@@ -193,6 +209,14 @@ func (_c *CharacterCreate) ExecX(ctx context.Context) {
 
 // defaults sets the default values of the builder before save.
 func (_c *CharacterCreate) defaults() {
+	if _, ok := _c.mutation.CreatedAt(); !ok {
+		v := character.DefaultCreatedAt()
+		_c.mutation.SetCreatedAt(v)
+	}
+	if _, ok := _c.mutation.UpdatedAt(); !ok {
+		v := character.DefaultUpdatedAt()
+		_c.mutation.SetUpdatedAt(v)
+	}
 	if _, ok := _c.mutation.Description(); !ok {
 		v := character.DefaultDescription
 		_c.mutation.SetDescription(v)
@@ -225,6 +249,12 @@ func (_c *CharacterCreate) defaults() {
 
 // check runs all checks and user-defined validators on the builder.
 func (_c *CharacterCreate) check() error {
+	if _, ok := _c.mutation.CreatedAt(); !ok {
+		return &ValidationError{Name: "created_at", err: errors.New(`ent: missing required field "Character.created_at"`)}
+	}
+	if _, ok := _c.mutation.UpdatedAt(); !ok {
+		return &ValidationError{Name: "updated_at", err: errors.New(`ent: missing required field "Character.updated_at"`)}
+	}
 	if _, ok := _c.mutation.Name(); !ok {
 		return &ValidationError{Name: "name", err: errors.New(`ent: missing required field "Character.name"`)}
 	}
@@ -255,12 +285,6 @@ func (_c *CharacterCreate) check() error {
 	}
 	if _, ok := _c.mutation.Ear(); !ok {
 		return &ValidationError{Name: "ear", err: errors.New(`ent: missing required field "Character.ear"`)}
-	}
-	if _, ok := _c.mutation.CreatedAt(); !ok {
-		return &ValidationError{Name: "created_at", err: errors.New(`ent: missing required field "Character.created_at"`)}
-	}
-	if _, ok := _c.mutation.UpdatedAt(); !ok {
-		return &ValidationError{Name: "updated_at", err: errors.New(`ent: missing required field "Character.updated_at"`)}
 	}
 	return nil
 }
@@ -293,10 +317,19 @@ func (_c *CharacterCreate) createSpec() (*Character, *sqlgraph.CreateSpec) {
 		_node = &Character{config: _c.config}
 		_spec = sqlgraph.NewCreateSpec(character.Table, sqlgraph.NewFieldSpec(character.FieldID, field.TypeUUID))
 	)
+	_spec.Schema = _c.schemaConfig.Character
 	_spec.OnConflict = _c.conflict
 	if id, ok := _c.mutation.ID(); ok {
 		_node.ID = id
 		_spec.ID.Value = &id
+	}
+	if value, ok := _c.mutation.CreatedAt(); ok {
+		_spec.SetField(character.FieldCreatedAt, field.TypeTime, value)
+		_node.CreatedAt = value
+	}
+	if value, ok := _c.mutation.UpdatedAt(); ok {
+		_spec.SetField(character.FieldUpdatedAt, field.TypeTime, value)
+		_node.UpdatedAt = value
 	}
 	if value, ok := _c.mutation.Name(); ok {
 		_spec.SetField(character.FieldName, field.TypeString, value)
@@ -334,14 +367,6 @@ func (_c *CharacterCreate) createSpec() (*Character, *sqlgraph.CreateSpec) {
 		_spec.SetField(character.FieldEye, field.TypeJSON, value)
 		_node.Eye = value
 	}
-	if value, ok := _c.mutation.CreatedAt(); ok {
-		_spec.SetField(character.FieldCreatedAt, field.TypeTime, value)
-		_node.CreatedAt = value
-	}
-	if value, ok := _c.mutation.UpdatedAt(); ok {
-		_spec.SetField(character.FieldUpdatedAt, field.TypeTime, value)
-		_node.UpdatedAt = value
-	}
 	if value, ok := _c.mutation.DeletedAt(); ok {
 		_spec.SetField(character.FieldDeletedAt, field.TypeTime, value)
 		_node.DeletedAt = &value
@@ -357,6 +382,7 @@ func (_c *CharacterCreate) createSpec() (*Character, *sqlgraph.CreateSpec) {
 				IDSpec: sqlgraph.NewFieldSpec(memorybank.FieldID, field.TypeUUID),
 			},
 		}
+		edge.Schema = _c.schemaConfig.MemoryBank
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
@@ -369,7 +395,7 @@ func (_c *CharacterCreate) createSpec() (*Character, *sqlgraph.CreateSpec) {
 // of the `INSERT` statement. For example:
 //
 //	client.Character.Create().
-//		SetName(v).
+//		SetCreatedAt(v).
 //		OnConflict(
 //			// Update the row with the new values
 //			// the was proposed for insertion.
@@ -378,7 +404,7 @@ func (_c *CharacterCreate) createSpec() (*Character, *sqlgraph.CreateSpec) {
 //		// Override some of the fields with custom
 //		// update values.
 //		Update(func(u *ent.CharacterUpsert) {
-//			SetName(v+v).
+//			SetCreatedAt(v+v).
 //		}).
 //		Exec(ctx)
 func (_c *CharacterCreate) OnConflict(opts ...sql.ConflictOption) *CharacterUpsertOne {
@@ -413,6 +439,18 @@ type (
 		*sql.UpdateSet
 	}
 )
+
+// SetUpdatedAt sets the "updated_at" field.
+func (u *CharacterUpsert) SetUpdatedAt(v time.Time) *CharacterUpsert {
+	u.Set(character.FieldUpdatedAt, v)
+	return u
+}
+
+// UpdateUpdatedAt sets the "updated_at" field to the value that was provided on create.
+func (u *CharacterUpsert) UpdateUpdatedAt() *CharacterUpsert {
+	u.SetExcluded(character.FieldUpdatedAt)
+	return u
+}
 
 // SetName sets the "name" field.
 func (u *CharacterUpsert) SetName(v string) *CharacterUpsert {
@@ -534,18 +572,6 @@ func (u *CharacterUpsert) ClearEye() *CharacterUpsert {
 	return u
 }
 
-// SetUpdatedAt sets the "updated_at" field.
-func (u *CharacterUpsert) SetUpdatedAt(v time.Time) *CharacterUpsert {
-	u.Set(character.FieldUpdatedAt, v)
-	return u
-}
-
-// UpdateUpdatedAt sets the "updated_at" field to the value that was provided on create.
-func (u *CharacterUpsert) UpdateUpdatedAt() *CharacterUpsert {
-	u.SetExcluded(character.FieldUpdatedAt)
-	return u
-}
-
 // SetDeletedAt sets the "deleted_at" field.
 func (u *CharacterUpsert) SetDeletedAt(v time.Time) *CharacterUpsert {
 	u.Set(character.FieldDeletedAt, v)
@@ -613,6 +639,20 @@ func (u *CharacterUpsertOne) Update(set func(*CharacterUpsert)) *CharacterUpsert
 		set(&CharacterUpsert{UpdateSet: update})
 	}))
 	return u
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (u *CharacterUpsertOne) SetUpdatedAt(v time.Time) *CharacterUpsertOne {
+	return u.Update(func(s *CharacterUpsert) {
+		s.SetUpdatedAt(v)
+	})
+}
+
+// UpdateUpdatedAt sets the "updated_at" field to the value that was provided on create.
+func (u *CharacterUpsertOne) UpdateUpdatedAt() *CharacterUpsertOne {
+	return u.Update(func(s *CharacterUpsert) {
+		s.UpdateUpdatedAt()
+	})
 }
 
 // SetName sets the "name" field.
@@ -752,20 +792,6 @@ func (u *CharacterUpsertOne) UpdateEye() *CharacterUpsertOne {
 func (u *CharacterUpsertOne) ClearEye() *CharacterUpsertOne {
 	return u.Update(func(s *CharacterUpsert) {
 		s.ClearEye()
-	})
-}
-
-// SetUpdatedAt sets the "updated_at" field.
-func (u *CharacterUpsertOne) SetUpdatedAt(v time.Time) *CharacterUpsertOne {
-	return u.Update(func(s *CharacterUpsert) {
-		s.SetUpdatedAt(v)
-	})
-}
-
-// UpdateUpdatedAt sets the "updated_at" field to the value that was provided on create.
-func (u *CharacterUpsertOne) UpdateUpdatedAt() *CharacterUpsertOne {
-	return u.Update(func(s *CharacterUpsert) {
-		s.UpdateUpdatedAt()
 	})
 }
 
@@ -926,7 +952,7 @@ func (_c *CharacterCreateBulk) ExecX(ctx context.Context) {
 //		// Override some of the fields with custom
 //		// update values.
 //		Update(func(u *ent.CharacterUpsert) {
-//			SetName(v+v).
+//			SetCreatedAt(v+v).
 //		}).
 //		Exec(ctx)
 func (_c *CharacterCreateBulk) OnConflict(opts ...sql.ConflictOption) *CharacterUpsertBulk {
@@ -1006,6 +1032,20 @@ func (u *CharacterUpsertBulk) Update(set func(*CharacterUpsert)) *CharacterUpser
 		set(&CharacterUpsert{UpdateSet: update})
 	}))
 	return u
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (u *CharacterUpsertBulk) SetUpdatedAt(v time.Time) *CharacterUpsertBulk {
+	return u.Update(func(s *CharacterUpsert) {
+		s.SetUpdatedAt(v)
+	})
+}
+
+// UpdateUpdatedAt sets the "updated_at" field to the value that was provided on create.
+func (u *CharacterUpsertBulk) UpdateUpdatedAt() *CharacterUpsertBulk {
+	return u.Update(func(s *CharacterUpsert) {
+		s.UpdateUpdatedAt()
+	})
 }
 
 // SetName sets the "name" field.
@@ -1145,20 +1185,6 @@ func (u *CharacterUpsertBulk) UpdateEye() *CharacterUpsertBulk {
 func (u *CharacterUpsertBulk) ClearEye() *CharacterUpsertBulk {
 	return u.Update(func(s *CharacterUpsert) {
 		s.ClearEye()
-	})
-}
-
-// SetUpdatedAt sets the "updated_at" field.
-func (u *CharacterUpsertBulk) SetUpdatedAt(v time.Time) *CharacterUpsertBulk {
-	return u.Update(func(s *CharacterUpsert) {
-		s.SetUpdatedAt(v)
-	})
-}
-
-// UpdateUpdatedAt sets the "updated_at" field to the value that was provided on create.
-func (u *CharacterUpsertBulk) UpdateUpdatedAt() *CharacterUpsertBulk {
-	return u.Update(func(s *CharacterUpsert) {
-		s.UpdateUpdatedAt()
 	})
 }
 

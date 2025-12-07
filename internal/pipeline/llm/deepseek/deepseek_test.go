@@ -76,7 +76,7 @@ func TestDeepSeekLLMClient_Streaming(t *testing.T) {
 	t.Logf("✅ Full response: %s", fullResponse)
 
 	// 验证历史
-	messages := client.Messages()
+	messages := client.GetMessages()
 	require.Len(t, messages, 3, "Should have system + user + assistant messages")
 }
 
@@ -183,7 +183,7 @@ func TestDeepSeekLLMClient_MultiTurn(t *testing.T) {
 	t.Logf("Response 2: %s", response2)
 
 	// 验证历史
-	messages := client.Messages()
+	messages := client.GetMessages()
 	assert.Len(t, messages, 5, "Should have system + 2*(user + assistant)")
 	t.Logf("✅ Multi-turn conversation completed")
 }

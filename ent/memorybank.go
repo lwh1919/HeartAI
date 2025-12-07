@@ -19,31 +19,29 @@ import (
 type MemoryBank struct {
 	config `json:"-"`
 	// ID of the ent.
-	// 记忆库唯一标识
+	// 唯一标识
 	ID uuid.UUID `json:"id,omitempty"`
-	// 关联的角色ID
-	CharacterID uuid.UUID `json:"character_id,omitempty"`
-	// 关联的用户ID
-	UserID uuid.UUID `json:"user_id,omitempty"`
-	// 历史记忆摘要
-	SummaryMemories string `json:"summary_memories,omitempty"`
-	// 上一轮对话摘要，仅用于招呼语
-	SummaryLastRound string `json:"summary_last_round,omitempty"`
 	// 创建时间
 	CreatedAt time.Time `json:"created_at,omitempty"`
 	// 更新时间
 	UpdatedAt time.Time `json:"updated_at,omitempty"`
+	// SummaryMemories holds the value of the "summary_memories" field.
+	SummaryMemories string `json:"summary_memories,omitempty"`
+	// SummaryLastRound holds the value of the "summary_last_round" field.
+	SummaryLastRound string `json:"summary_last_round,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the MemoryBankQuery when eager-loading is set.
 	Edges        MemoryBankEdges `json:"edges"`
+	character    *uuid.UUID
+	user         *uuid.UUID
 	selectValues sql.SelectValues
 }
 
 // MemoryBankEdges holds the relations/edges for other nodes in the graph.
 type MemoryBankEdges struct {
-	// 所属角色
+	// Character holds the value of the character edge.
 	Character *Character `json:"character,omitempty"`
-	// 所属用户
+	// User holds the value of the user edge.
 	User *User `json:"user,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
@@ -81,8 +79,12 @@ func (*MemoryBank) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullString)
 		case memorybank.FieldCreatedAt, memorybank.FieldUpdatedAt:
 			values[i] = new(sql.NullTime)
-		case memorybank.FieldID, memorybank.FieldCharacterID, memorybank.FieldUserID:
+		case memorybank.FieldID:
 			values[i] = new(uuid.UUID)
+		case memorybank.ForeignKeys[0]: // character
+			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
+		case memorybank.ForeignKeys[1]: // user
+			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
 		default:
 			values[i] = new(sql.UnknownType)
 		}
@@ -104,17 +106,17 @@ func (_m *MemoryBank) assignValues(columns []string, values []any) error {
 			} else if value != nil {
 				_m.ID = *value
 			}
-		case memorybank.FieldCharacterID:
-			if value, ok := values[i].(*uuid.UUID); !ok {
-				return fmt.Errorf("unexpected type %T for field character_id", values[i])
-			} else if value != nil {
-				_m.CharacterID = *value
+		case memorybank.FieldCreatedAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field created_at", values[i])
+			} else if value.Valid {
+				_m.CreatedAt = value.Time
 			}
-		case memorybank.FieldUserID:
-			if value, ok := values[i].(*uuid.UUID); !ok {
-				return fmt.Errorf("unexpected type %T for field user_id", values[i])
-			} else if value != nil {
-				_m.UserID = *value
+		case memorybank.FieldUpdatedAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field updated_at", values[i])
+			} else if value.Valid {
+				_m.UpdatedAt = value.Time
 			}
 		case memorybank.FieldSummaryMemories:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -128,17 +130,19 @@ func (_m *MemoryBank) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.SummaryLastRound = value.String
 			}
-		case memorybank.FieldCreatedAt:
-			if value, ok := values[i].(*sql.NullTime); !ok {
-				return fmt.Errorf("unexpected type %T for field created_at", values[i])
+		case memorybank.ForeignKeys[0]:
+			if value, ok := values[i].(*sql.NullScanner); !ok {
+				return fmt.Errorf("unexpected type %T for field character", values[i])
 			} else if value.Valid {
-				_m.CreatedAt = value.Time
+				_m.character = new(uuid.UUID)
+				*_m.character = *value.S.(*uuid.UUID)
 			}
-		case memorybank.FieldUpdatedAt:
-			if value, ok := values[i].(*sql.NullTime); !ok {
-				return fmt.Errorf("unexpected type %T for field updated_at", values[i])
+		case memorybank.ForeignKeys[1]:
+			if value, ok := values[i].(*sql.NullScanner); !ok {
+				return fmt.Errorf("unexpected type %T for field user", values[i])
 			} else if value.Valid {
-				_m.UpdatedAt = value.Time
+				_m.user = new(uuid.UUID)
+				*_m.user = *value.S.(*uuid.UUID)
 			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
@@ -186,23 +190,17 @@ func (_m *MemoryBank) String() string {
 	var builder strings.Builder
 	builder.WriteString("MemoryBank(")
 	builder.WriteString(fmt.Sprintf("id=%v, ", _m.ID))
-	builder.WriteString("character_id=")
-	builder.WriteString(fmt.Sprintf("%v", _m.CharacterID))
+	builder.WriteString("created_at=")
+	builder.WriteString(_m.CreatedAt.Format(time.ANSIC))
 	builder.WriteString(", ")
-	builder.WriteString("user_id=")
-	builder.WriteString(fmt.Sprintf("%v", _m.UserID))
+	builder.WriteString("updated_at=")
+	builder.WriteString(_m.UpdatedAt.Format(time.ANSIC))
 	builder.WriteString(", ")
 	builder.WriteString("summary_memories=")
 	builder.WriteString(_m.SummaryMemories)
 	builder.WriteString(", ")
 	builder.WriteString("summary_last_round=")
 	builder.WriteString(_m.SummaryLastRound)
-	builder.WriteString(", ")
-	builder.WriteString("created_at=")
-	builder.WriteString(_m.CreatedAt.Format(time.ANSIC))
-	builder.WriteString(", ")
-	builder.WriteString("updated_at=")
-	builder.WriteString(_m.UpdatedAt.Format(time.ANSIC))
 	builder.WriteByte(')')
 	return builder.String()
 }

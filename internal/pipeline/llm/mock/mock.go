@@ -76,8 +76,8 @@ func (c *MockLLMClient) AppendMessages(messages []openai.ChatCompletionMessagePa
 	c.messages = append(c.messages, messages...)
 }
 
-// Messages 返回历史
-func (c *MockLLMClient) Messages() []openai.ChatCompletionMessageParamUnion {
+// GetMessages 返回历史
+func (c *MockLLMClient) GetMessages() []openai.ChatCompletionMessageParamUnion {
 	return c.messages
 }
 

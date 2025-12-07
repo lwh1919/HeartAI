@@ -3,6 +3,7 @@
 package memorybank
 
 import (
+	"demo/ent/internal"
 	"demo/ent/predicate"
 	"time"
 
@@ -56,14 +57,14 @@ func IDLTE(id uuid.UUID) predicate.MemoryBank {
 	return predicate.MemoryBank(sql.FieldLTE(FieldID, id))
 }
 
-// CharacterID applies equality check predicate on the "character_id" field. It's identical to CharacterIDEQ.
-func CharacterID(v uuid.UUID) predicate.MemoryBank {
-	return predicate.MemoryBank(sql.FieldEQ(FieldCharacterID, v))
+// CreatedAt applies equality check predicate on the "created_at" field. It's identical to CreatedAtEQ.
+func CreatedAt(v time.Time) predicate.MemoryBank {
+	return predicate.MemoryBank(sql.FieldEQ(FieldCreatedAt, v))
 }
 
-// UserID applies equality check predicate on the "user_id" field. It's identical to UserIDEQ.
-func UserID(v uuid.UUID) predicate.MemoryBank {
-	return predicate.MemoryBank(sql.FieldEQ(FieldUserID, v))
+// UpdatedAt applies equality check predicate on the "updated_at" field. It's identical to UpdatedAtEQ.
+func UpdatedAt(v time.Time) predicate.MemoryBank {
+	return predicate.MemoryBank(sql.FieldEQ(FieldUpdatedAt, v))
 }
 
 // SummaryMemories applies equality check predicate on the "summary_memories" field. It's identical to SummaryMemoriesEQ.
@@ -76,54 +77,84 @@ func SummaryLastRound(v string) predicate.MemoryBank {
 	return predicate.MemoryBank(sql.FieldEQ(FieldSummaryLastRound, v))
 }
 
-// CreatedAt applies equality check predicate on the "created_at" field. It's identical to CreatedAtEQ.
-func CreatedAt(v time.Time) predicate.MemoryBank {
+// CreatedAtEQ applies the EQ predicate on the "created_at" field.
+func CreatedAtEQ(v time.Time) predicate.MemoryBank {
 	return predicate.MemoryBank(sql.FieldEQ(FieldCreatedAt, v))
 }
 
-// UpdatedAt applies equality check predicate on the "updated_at" field. It's identical to UpdatedAtEQ.
-func UpdatedAt(v time.Time) predicate.MemoryBank {
+// CreatedAtNEQ applies the NEQ predicate on the "created_at" field.
+func CreatedAtNEQ(v time.Time) predicate.MemoryBank {
+	return predicate.MemoryBank(sql.FieldNEQ(FieldCreatedAt, v))
+}
+
+// CreatedAtIn applies the In predicate on the "created_at" field.
+func CreatedAtIn(vs ...time.Time) predicate.MemoryBank {
+	return predicate.MemoryBank(sql.FieldIn(FieldCreatedAt, vs...))
+}
+
+// CreatedAtNotIn applies the NotIn predicate on the "created_at" field.
+func CreatedAtNotIn(vs ...time.Time) predicate.MemoryBank {
+	return predicate.MemoryBank(sql.FieldNotIn(FieldCreatedAt, vs...))
+}
+
+// CreatedAtGT applies the GT predicate on the "created_at" field.
+func CreatedAtGT(v time.Time) predicate.MemoryBank {
+	return predicate.MemoryBank(sql.FieldGT(FieldCreatedAt, v))
+}
+
+// CreatedAtGTE applies the GTE predicate on the "created_at" field.
+func CreatedAtGTE(v time.Time) predicate.MemoryBank {
+	return predicate.MemoryBank(sql.FieldGTE(FieldCreatedAt, v))
+}
+
+// CreatedAtLT applies the LT predicate on the "created_at" field.
+func CreatedAtLT(v time.Time) predicate.MemoryBank {
+	return predicate.MemoryBank(sql.FieldLT(FieldCreatedAt, v))
+}
+
+// CreatedAtLTE applies the LTE predicate on the "created_at" field.
+func CreatedAtLTE(v time.Time) predicate.MemoryBank {
+	return predicate.MemoryBank(sql.FieldLTE(FieldCreatedAt, v))
+}
+
+// UpdatedAtEQ applies the EQ predicate on the "updated_at" field.
+func UpdatedAtEQ(v time.Time) predicate.MemoryBank {
 	return predicate.MemoryBank(sql.FieldEQ(FieldUpdatedAt, v))
 }
 
-// CharacterIDEQ applies the EQ predicate on the "character_id" field.
-func CharacterIDEQ(v uuid.UUID) predicate.MemoryBank {
-	return predicate.MemoryBank(sql.FieldEQ(FieldCharacterID, v))
+// UpdatedAtNEQ applies the NEQ predicate on the "updated_at" field.
+func UpdatedAtNEQ(v time.Time) predicate.MemoryBank {
+	return predicate.MemoryBank(sql.FieldNEQ(FieldUpdatedAt, v))
 }
 
-// CharacterIDNEQ applies the NEQ predicate on the "character_id" field.
-func CharacterIDNEQ(v uuid.UUID) predicate.MemoryBank {
-	return predicate.MemoryBank(sql.FieldNEQ(FieldCharacterID, v))
+// UpdatedAtIn applies the In predicate on the "updated_at" field.
+func UpdatedAtIn(vs ...time.Time) predicate.MemoryBank {
+	return predicate.MemoryBank(sql.FieldIn(FieldUpdatedAt, vs...))
 }
 
-// CharacterIDIn applies the In predicate on the "character_id" field.
-func CharacterIDIn(vs ...uuid.UUID) predicate.MemoryBank {
-	return predicate.MemoryBank(sql.FieldIn(FieldCharacterID, vs...))
+// UpdatedAtNotIn applies the NotIn predicate on the "updated_at" field.
+func UpdatedAtNotIn(vs ...time.Time) predicate.MemoryBank {
+	return predicate.MemoryBank(sql.FieldNotIn(FieldUpdatedAt, vs...))
 }
 
-// CharacterIDNotIn applies the NotIn predicate on the "character_id" field.
-func CharacterIDNotIn(vs ...uuid.UUID) predicate.MemoryBank {
-	return predicate.MemoryBank(sql.FieldNotIn(FieldCharacterID, vs...))
+// UpdatedAtGT applies the GT predicate on the "updated_at" field.
+func UpdatedAtGT(v time.Time) predicate.MemoryBank {
+	return predicate.MemoryBank(sql.FieldGT(FieldUpdatedAt, v))
 }
 
-// UserIDEQ applies the EQ predicate on the "user_id" field.
-func UserIDEQ(v uuid.UUID) predicate.MemoryBank {
-	return predicate.MemoryBank(sql.FieldEQ(FieldUserID, v))
+// UpdatedAtGTE applies the GTE predicate on the "updated_at" field.
+func UpdatedAtGTE(v time.Time) predicate.MemoryBank {
+	return predicate.MemoryBank(sql.FieldGTE(FieldUpdatedAt, v))
 }
 
-// UserIDNEQ applies the NEQ predicate on the "user_id" field.
-func UserIDNEQ(v uuid.UUID) predicate.MemoryBank {
-	return predicate.MemoryBank(sql.FieldNEQ(FieldUserID, v))
+// UpdatedAtLT applies the LT predicate on the "updated_at" field.
+func UpdatedAtLT(v time.Time) predicate.MemoryBank {
+	return predicate.MemoryBank(sql.FieldLT(FieldUpdatedAt, v))
 }
 
-// UserIDIn applies the In predicate on the "user_id" field.
-func UserIDIn(vs ...uuid.UUID) predicate.MemoryBank {
-	return predicate.MemoryBank(sql.FieldIn(FieldUserID, vs...))
-}
-
-// UserIDNotIn applies the NotIn predicate on the "user_id" field.
-func UserIDNotIn(vs ...uuid.UUID) predicate.MemoryBank {
-	return predicate.MemoryBank(sql.FieldNotIn(FieldUserID, vs...))
+// UpdatedAtLTE applies the LTE predicate on the "updated_at" field.
+func UpdatedAtLTE(v time.Time) predicate.MemoryBank {
+	return predicate.MemoryBank(sql.FieldLTE(FieldUpdatedAt, v))
 }
 
 // SummaryMemoriesEQ applies the EQ predicate on the "summary_memories" field.
@@ -256,86 +287,6 @@ func SummaryLastRoundContainsFold(v string) predicate.MemoryBank {
 	return predicate.MemoryBank(sql.FieldContainsFold(FieldSummaryLastRound, v))
 }
 
-// CreatedAtEQ applies the EQ predicate on the "created_at" field.
-func CreatedAtEQ(v time.Time) predicate.MemoryBank {
-	return predicate.MemoryBank(sql.FieldEQ(FieldCreatedAt, v))
-}
-
-// CreatedAtNEQ applies the NEQ predicate on the "created_at" field.
-func CreatedAtNEQ(v time.Time) predicate.MemoryBank {
-	return predicate.MemoryBank(sql.FieldNEQ(FieldCreatedAt, v))
-}
-
-// CreatedAtIn applies the In predicate on the "created_at" field.
-func CreatedAtIn(vs ...time.Time) predicate.MemoryBank {
-	return predicate.MemoryBank(sql.FieldIn(FieldCreatedAt, vs...))
-}
-
-// CreatedAtNotIn applies the NotIn predicate on the "created_at" field.
-func CreatedAtNotIn(vs ...time.Time) predicate.MemoryBank {
-	return predicate.MemoryBank(sql.FieldNotIn(FieldCreatedAt, vs...))
-}
-
-// CreatedAtGT applies the GT predicate on the "created_at" field.
-func CreatedAtGT(v time.Time) predicate.MemoryBank {
-	return predicate.MemoryBank(sql.FieldGT(FieldCreatedAt, v))
-}
-
-// CreatedAtGTE applies the GTE predicate on the "created_at" field.
-func CreatedAtGTE(v time.Time) predicate.MemoryBank {
-	return predicate.MemoryBank(sql.FieldGTE(FieldCreatedAt, v))
-}
-
-// CreatedAtLT applies the LT predicate on the "created_at" field.
-func CreatedAtLT(v time.Time) predicate.MemoryBank {
-	return predicate.MemoryBank(sql.FieldLT(FieldCreatedAt, v))
-}
-
-// CreatedAtLTE applies the LTE predicate on the "created_at" field.
-func CreatedAtLTE(v time.Time) predicate.MemoryBank {
-	return predicate.MemoryBank(sql.FieldLTE(FieldCreatedAt, v))
-}
-
-// UpdatedAtEQ applies the EQ predicate on the "updated_at" field.
-func UpdatedAtEQ(v time.Time) predicate.MemoryBank {
-	return predicate.MemoryBank(sql.FieldEQ(FieldUpdatedAt, v))
-}
-
-// UpdatedAtNEQ applies the NEQ predicate on the "updated_at" field.
-func UpdatedAtNEQ(v time.Time) predicate.MemoryBank {
-	return predicate.MemoryBank(sql.FieldNEQ(FieldUpdatedAt, v))
-}
-
-// UpdatedAtIn applies the In predicate on the "updated_at" field.
-func UpdatedAtIn(vs ...time.Time) predicate.MemoryBank {
-	return predicate.MemoryBank(sql.FieldIn(FieldUpdatedAt, vs...))
-}
-
-// UpdatedAtNotIn applies the NotIn predicate on the "updated_at" field.
-func UpdatedAtNotIn(vs ...time.Time) predicate.MemoryBank {
-	return predicate.MemoryBank(sql.FieldNotIn(FieldUpdatedAt, vs...))
-}
-
-// UpdatedAtGT applies the GT predicate on the "updated_at" field.
-func UpdatedAtGT(v time.Time) predicate.MemoryBank {
-	return predicate.MemoryBank(sql.FieldGT(FieldUpdatedAt, v))
-}
-
-// UpdatedAtGTE applies the GTE predicate on the "updated_at" field.
-func UpdatedAtGTE(v time.Time) predicate.MemoryBank {
-	return predicate.MemoryBank(sql.FieldGTE(FieldUpdatedAt, v))
-}
-
-// UpdatedAtLT applies the LT predicate on the "updated_at" field.
-func UpdatedAtLT(v time.Time) predicate.MemoryBank {
-	return predicate.MemoryBank(sql.FieldLT(FieldUpdatedAt, v))
-}
-
-// UpdatedAtLTE applies the LTE predicate on the "updated_at" field.
-func UpdatedAtLTE(v time.Time) predicate.MemoryBank {
-	return predicate.MemoryBank(sql.FieldLTE(FieldUpdatedAt, v))
-}
-
 // HasCharacter applies the HasEdge predicate on the "character" edge.
 func HasCharacter() predicate.MemoryBank {
 	return predicate.MemoryBank(func(s *sql.Selector) {
@@ -343,6 +294,9 @@ func HasCharacter() predicate.MemoryBank {
 			sqlgraph.From(Table, FieldID),
 			sqlgraph.Edge(sqlgraph.M2O, true, CharacterTable, CharacterColumn),
 		)
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.Character
+		step.Edge.Schema = schemaConfig.MemoryBank
 		sqlgraph.HasNeighbors(s, step)
 	})
 }
@@ -351,6 +305,9 @@ func HasCharacter() predicate.MemoryBank {
 func HasCharacterWith(preds ...predicate.Character) predicate.MemoryBank {
 	return predicate.MemoryBank(func(s *sql.Selector) {
 		step := newCharacterStep()
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.Character
+		step.Edge.Schema = schemaConfig.MemoryBank
 		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
 			for _, p := range preds {
 				p(s)
@@ -366,6 +323,9 @@ func HasUser() predicate.MemoryBank {
 			sqlgraph.From(Table, FieldID),
 			sqlgraph.Edge(sqlgraph.M2O, true, UserTable, UserColumn),
 		)
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.User
+		step.Edge.Schema = schemaConfig.MemoryBank
 		sqlgraph.HasNeighbors(s, step)
 	})
 }
@@ -374,6 +334,9 @@ func HasUser() predicate.MemoryBank {
 func HasUserWith(preds ...predicate.User) predicate.MemoryBank {
 	return predicate.MemoryBank(func(s *sql.Selector) {
 		step := newUserStep()
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.User
+		step.Edge.Schema = schemaConfig.MemoryBank
 		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
 			for _, p := range preds {
 				p(s)

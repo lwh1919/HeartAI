@@ -12,6 +12,7 @@ import (
 	"demo/internal/pipeline/llm"
 	"demo/internal/pipeline/tts"
 	"demo/internal/pipeline/vlm"
+	"demo/internal/services/memory"
 
 	"github.com/google/uuid"
 )
@@ -31,6 +32,7 @@ type ConnectionHandler struct {
 
 	// 数据访问层
 	characterModel *characters.CharacterModel
+	memoryService  *memory.MemoryService
 
 	logger *slog.Logger
 }
@@ -39,6 +41,7 @@ type ConnectionHandler struct {
 type NewConnectionHandlerParams struct {
 	Logger         *slog.Logger
 	CharacterModel *characters.CharacterModel
+	MemoryService  *memory.MemoryService
 }
 
 // NewConnectionHandler 创建连接处理器
@@ -46,6 +49,7 @@ func NewConnectionHandler(params NewConnectionHandlerParams) *ConnectionHandler 
 	return &ConnectionHandler{
 		logger:         params.Logger,
 		characterModel: params.CharacterModel,
+		memoryService:  params.MemoryService,
 	}
 }
 
@@ -102,9 +106,28 @@ func (h *ConnectionHandler) InitClients(ctx context.Context, connID string) erro
 	})
 
 	// 初始化 LLM（使用角色的 system prompt）
-	systemPrompt := "你是一个友好的AI助手。"
+	basePrompt := "你是一个友好的AI助手。"
 	if h.character != nil && h.character.SystemPrompt != "" {
-		systemPrompt = h.character.SystemPrompt
+		basePrompt = h.character.SystemPrompt
+	}
+
+	// 使用 Memory Service 集成记忆和时区
+	systemPrompt := basePrompt
+	if h.memoryService != nil && h.userID != uuid.Nil && h.character != nil {
+		clientTimezone := memory.GetCurrentTimezone()
+		enrichedPrompt, err := h.memoryService.BuildSystemPrompt(
+			ctx,
+			basePrompt,
+			h.character.ID,
+			h.userID,
+			clientTimezone,
+		)
+		if err != nil {
+			h.logger.WarnContext(ctx, "Failed to build system prompt with memory, using base prompt",
+				slog.String("error", err.Error()))
+		} else {
+			systemPrompt = enrichedPrompt
+		}
 	}
 
 	h.llmClient.Init(interfaces.LLMClientParams{
@@ -152,4 +175,9 @@ func (h *ConnectionHandler) GetUserID() uuid.UUID {
 // SetUserID 设置用户 ID
 func (h *ConnectionHandler) SetUserID(userID uuid.UUID) {
 	h.userID = userID
+}
+
+// GetMemoryService 获取 Memory Service
+func (h *ConnectionHandler) GetMemoryService() *memory.MemoryService {
+	return h.memoryService
 }

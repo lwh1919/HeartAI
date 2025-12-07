@@ -63,22 +63,3 @@ func GetEnvInt(key string, defaultValue int) int {
 	}
 	return defaultValue
 }
-
-// GetEnvBool 获取布尔类型环境变量
-func GetEnvBool(key string, defaultValue bool) bool {
-	if value := os.Getenv(key); value != "" {
-		if boolValue, err := strconv.ParseBool(value); err == nil {
-			return boolValue
-		}
-	}
-	return defaultValue
-}
-
-// MustGetEnv 获取环境变量，如果不存在则 panic
-func MustGetEnv(key string) string {
-	value := os.Getenv(key)
-	if value == "" {
-		panic("Environment variable " + key + " is required but not set")
-	}
-	return value
-}

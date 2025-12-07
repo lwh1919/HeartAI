@@ -12,6 +12,7 @@ import (
 	"demo/internal/realtime/processor"
 	demowebsocket "demo/internal/websocket"
 
+	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 	"github.com/labstack/echo/v4"
 )
@@ -63,20 +64,33 @@ func (s *Server) handleWebSocket(c echo.Context) error {
 	conn.StartHeartbeat()
 
 	// 4. 创建 ConnectionContext（Layer 2）
-	// 注意：c.Request().Context() 会在 HTTP server shutdown 时自动取消
-	// 这是 Echo 框架提供的优雅关闭机制，不需要额外的 shutdownChan
 	connCtx := common.NewConnectionContext(
 		c.Request().Context(),
 		conn,
 		s.logger,
 	)
-	// 注意：不使用 defer Cancel()，Cancel() 只在事件循环中调用（参考 backend-ng）
 
 	// 5. 创建 ConnectionHandler（Layer 3）
 	handler := connection.NewConnectionHandler(connection.NewConnectionHandlerParams{
 		Logger:         s.logger,
 		CharacterModel: s.characterModel,
+		MemoryService:  s.memoryService,
 	})
+	// 设置用户 ID (如果需要用户认证，可以从请求中提取)
+	handler.SetUserID(uuid.Nil) // 暂时使用 Nil，后续可以从 JWT 提取
+	// 尝试从 query 参数注入 user_id（便于集成测试和真实记忆写入）
+	if userIDStr := c.QueryParam("user_id"); userIDStr != "" {
+		if userID, err := uuid.Parse(userIDStr); err == nil {
+			handler.SetUserID(userID)
+			s.logger.Debug("User ID injected from query",
+				slog.String("conn_id", connID),
+				slog.String("user_id", userID.String()))
+		} else {
+			s.logger.Warn("Invalid user_id query param",
+				slog.String("conn_id", connID),
+				slog.String("user_id", userIDStr))
+		}
+	}
 
 	// 6. 创建 Pipeline Processor（Layer 4）
 	messageProcessor := processor.NewProcessor(connCtx, processor.NewProcessorParams{
@@ -85,7 +99,6 @@ func (s *Server) handleWebSocket(c echo.Context) error {
 	})
 
 	// 7. 启动消息读取 goroutine
-	// 参考 backend-ng 双 goroutine 模式：读取和处理分离
 	s.logger.Info("Starting message reader goroutine",
 		slog.String("conn_id", connID))
 

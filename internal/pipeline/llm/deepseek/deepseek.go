@@ -177,8 +177,8 @@ func (c *DeepSeekLLMClient) AppendMessages(messages []openai.ChatCompletionMessa
 		slog.Int("count", len(messages)))
 }
 
-// Messages 返回当前对话历史（线程安全）
-func (c *DeepSeekLLMClient) Messages() []openai.ChatCompletionMessageParamUnion {
+// GetMessages 返回当前对话历史（线程安全）
+func (c *DeepSeekLLMClient) GetMessages() []openai.ChatCompletionMessageParamUnion {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 

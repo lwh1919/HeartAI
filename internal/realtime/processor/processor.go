@@ -20,6 +20,7 @@ type PipelineMessageProcessor struct {
 	// ===== Request 层字段 - 生命周期：单个 reqId =====
 	mu                 sync.RWMutex                   // 保护以下字段
 	started            bool                           // 当前请求状态
+	currentReqID       string                         // 当前请求 ID
 	currentPipeline    *pipeline.Pipeline             // 当前 Pipeline 实例
 	pipelineResponseCh chan pipeline.PipelineResponse // 当前响应通道
 	cancelPipeline     context.CancelFunc             // 当前取消函数

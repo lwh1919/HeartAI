@@ -6,12 +6,14 @@ import (
 	"context"
 	"database/sql/driver"
 	"demo/ent/character"
+	"demo/ent/internal"
 	"demo/ent/memorybank"
 	"demo/ent/predicate"
 	"fmt"
 	"math"
 
 	"entgo.io/ent"
+	"entgo.io/ent/dialect"
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
@@ -26,6 +28,7 @@ type CharacterQuery struct {
 	inters          []Interceptor
 	predicates      []predicate.Character
 	withMemoryBanks *MemoryBankQuery
+	modifiers       []func(*sql.Selector)
 	// intermediate query (i.e. traversal path).
 	sql  *sql.Selector
 	path func(context.Context) (*sql.Selector, error)
@@ -78,6 +81,9 @@ func (_q *CharacterQuery) QueryMemoryBanks() *MemoryBankQuery {
 			sqlgraph.To(memorybank.Table, memorybank.FieldID),
 			sqlgraph.Edge(sqlgraph.O2M, false, character.MemoryBanksTable, character.MemoryBanksColumn),
 		)
+		schemaConfig := _q.schemaConfig
+		step.To.Schema = schemaConfig.MemoryBank
+		step.Edge.Schema = schemaConfig.MemoryBank
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
 	}
@@ -300,12 +306,12 @@ func (_q *CharacterQuery) WithMemoryBanks(opts ...func(*MemoryBankQuery)) *Chara
 // Example:
 //
 //	var v []struct {
-//		Name string `json:"name,omitempty"`
+//		CreatedAt time.Time `json:"created_at,omitempty"`
 //		Count int `json:"count,omitempty"`
 //	}
 //
 //	client.Character.Query().
-//		GroupBy(character.FieldName).
+//		GroupBy(character.FieldCreatedAt).
 //		Aggregate(ent.Count()).
 //		Scan(ctx, &v)
 func (_q *CharacterQuery) GroupBy(field string, fields ...string) *CharacterGroupBy {
@@ -323,11 +329,11 @@ func (_q *CharacterQuery) GroupBy(field string, fields ...string) *CharacterGrou
 // Example:
 //
 //	var v []struct {
-//		Name string `json:"name,omitempty"`
+//		CreatedAt time.Time `json:"created_at,omitempty"`
 //	}
 //
 //	client.Character.Query().
-//		Select(character.FieldName).
+//		Select(character.FieldCreatedAt).
 //		Scan(ctx, &v)
 func (_q *CharacterQuery) Select(fields ...string) *CharacterSelect {
 	_q.ctx.Fields = append(_q.ctx.Fields, fields...)
@@ -385,6 +391,11 @@ func (_q *CharacterQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Ch
 		node.Edges.loadedTypes = loadedTypes
 		return node.assignValues(columns, values)
 	}
+	_spec.Node.Schema = _q.schemaConfig.Character
+	ctx = internal.NewSchemaConfigContext(ctx, _q.schemaConfig)
+	if len(_q.modifiers) > 0 {
+		_spec.Modifiers = _q.modifiers
+	}
 	for i := range hooks {
 		hooks[i](ctx, _spec)
 	}
@@ -414,9 +425,7 @@ func (_q *CharacterQuery) loadMemoryBanks(ctx context.Context, query *MemoryBank
 			init(nodes[i])
 		}
 	}
-	if len(query.ctx.Fields) > 0 {
-		query.ctx.AppendFieldOnce(memorybank.FieldCharacterID)
-	}
+	query.withFKs = true
 	query.Where(predicate.MemoryBank(func(s *sql.Selector) {
 		s.Where(sql.InValues(s.C(character.MemoryBanksColumn), fks...))
 	}))
@@ -425,10 +434,13 @@ func (_q *CharacterQuery) loadMemoryBanks(ctx context.Context, query *MemoryBank
 		return err
 	}
 	for _, n := range neighbors {
-		fk := n.CharacterID
-		node, ok := nodeids[fk]
+		fk := n.character
+		if fk == nil {
+			return fmt.Errorf(`foreign-key "character" is nil for node %v`, n.ID)
+		}
+		node, ok := nodeids[*fk]
 		if !ok {
-			return fmt.Errorf(`unexpected referenced foreign-key "character_id" returned %v for node %v`, fk, n.ID)
+			return fmt.Errorf(`unexpected referenced foreign-key "character" returned %v for node %v`, *fk, n.ID)
 		}
 		assign(node, n)
 	}
@@ -437,6 +449,11 @@ func (_q *CharacterQuery) loadMemoryBanks(ctx context.Context, query *MemoryBank
 
 func (_q *CharacterQuery) sqlCount(ctx context.Context) (int, error) {
 	_spec := _q.querySpec()
+	_spec.Node.Schema = _q.schemaConfig.Character
+	ctx = internal.NewSchemaConfigContext(ctx, _q.schemaConfig)
+	if len(_q.modifiers) > 0 {
+		_spec.Modifiers = _q.modifiers
+	}
 	_spec.Node.Columns = _q.ctx.Fields
 	if len(_q.ctx.Fields) > 0 {
 		_spec.Unique = _q.ctx.Unique != nil && *_q.ctx.Unique
@@ -499,6 +516,12 @@ func (_q *CharacterQuery) sqlQuery(ctx context.Context) *sql.Selector {
 	if _q.ctx.Unique != nil && *_q.ctx.Unique {
 		selector.Distinct()
 	}
+	t1.Schema(_q.schemaConfig.Character)
+	ctx = internal.NewSchemaConfigContext(ctx, _q.schemaConfig)
+	selector.WithContext(ctx)
+	for _, m := range _q.modifiers {
+		m(selector)
+	}
 	for _, p := range _q.predicates {
 		p(selector)
 	}
@@ -514,6 +537,32 @@ func (_q *CharacterQuery) sqlQuery(ctx context.Context) *sql.Selector {
 		selector.Limit(*limit)
 	}
 	return selector
+}
+
+// ForUpdate locks the selected rows against concurrent updates, and prevent them from being
+// updated, deleted or "selected ... for update" by other sessions, until the transaction is
+// either committed or rolled-back.
+func (_q *CharacterQuery) ForUpdate(opts ...sql.LockOption) *CharacterQuery {
+	if _q.driver.Dialect() == dialect.Postgres {
+		_q.Unique(false)
+	}
+	_q.modifiers = append(_q.modifiers, func(s *sql.Selector) {
+		s.ForUpdate(opts...)
+	})
+	return _q
+}
+
+// ForShare behaves similarly to ForUpdate, except that it acquires a shared mode lock
+// on any rows that are read. Other sessions can read the rows, but cannot modify them
+// until your transaction commits.
+func (_q *CharacterQuery) ForShare(opts ...sql.LockOption) *CharacterQuery {
+	if _q.driver.Dialect() == dialect.Postgres {
+		_q.Unique(false)
+	}
+	_q.modifiers = append(_q.modifiers, func(s *sql.Selector) {
+		s.ForShare(opts...)
+	})
+	return _q
 }
 
 // CharacterGroupBy is the group-by builder for Character entities.

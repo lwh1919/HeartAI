@@ -5,6 +5,7 @@ package ent
 import (
 	"context"
 	"demo/ent/character"
+	"demo/ent/internal"
 	"demo/ent/memorybank"
 	"demo/ent/predicate"
 	"demo/ent/user"
@@ -12,6 +13,7 @@ import (
 	"math"
 
 	"entgo.io/ent"
+	"entgo.io/ent/dialect"
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
@@ -27,6 +29,8 @@ type MemoryBankQuery struct {
 	predicates    []predicate.MemoryBank
 	withCharacter *CharacterQuery
 	withUser      *UserQuery
+	withFKs       bool
+	modifiers     []func(*sql.Selector)
 	// intermediate query (i.e. traversal path).
 	sql  *sql.Selector
 	path func(context.Context) (*sql.Selector, error)
@@ -79,6 +83,9 @@ func (_q *MemoryBankQuery) QueryCharacter() *CharacterQuery {
 			sqlgraph.To(character.Table, character.FieldID),
 			sqlgraph.Edge(sqlgraph.M2O, true, memorybank.CharacterTable, memorybank.CharacterColumn),
 		)
+		schemaConfig := _q.schemaConfig
+		step.To.Schema = schemaConfig.Character
+		step.Edge.Schema = schemaConfig.MemoryBank
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
 	}
@@ -101,6 +108,9 @@ func (_q *MemoryBankQuery) QueryUser() *UserQuery {
 			sqlgraph.To(user.Table, user.FieldID),
 			sqlgraph.Edge(sqlgraph.M2O, true, memorybank.UserTable, memorybank.UserColumn),
 		)
+		schemaConfig := _q.schemaConfig
+		step.To.Schema = schemaConfig.User
+		step.Edge.Schema = schemaConfig.MemoryBank
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
 	}
@@ -335,12 +345,12 @@ func (_q *MemoryBankQuery) WithUser(opts ...func(*UserQuery)) *MemoryBankQuery {
 // Example:
 //
 //	var v []struct {
-//		CharacterID uuid.UUID `json:"character_id,omitempty"`
+//		CreatedAt time.Time `json:"created_at,omitempty"`
 //		Count int `json:"count,omitempty"`
 //	}
 //
 //	client.MemoryBank.Query().
-//		GroupBy(memorybank.FieldCharacterID).
+//		GroupBy(memorybank.FieldCreatedAt).
 //		Aggregate(ent.Count()).
 //		Scan(ctx, &v)
 func (_q *MemoryBankQuery) GroupBy(field string, fields ...string) *MemoryBankGroupBy {
@@ -358,11 +368,11 @@ func (_q *MemoryBankQuery) GroupBy(field string, fields ...string) *MemoryBankGr
 // Example:
 //
 //	var v []struct {
-//		CharacterID uuid.UUID `json:"character_id,omitempty"`
+//		CreatedAt time.Time `json:"created_at,omitempty"`
 //	}
 //
 //	client.MemoryBank.Query().
-//		Select(memorybank.FieldCharacterID).
+//		Select(memorybank.FieldCreatedAt).
 //		Scan(ctx, &v)
 func (_q *MemoryBankQuery) Select(fields ...string) *MemoryBankSelect {
 	_q.ctx.Fields = append(_q.ctx.Fields, fields...)
@@ -406,12 +416,19 @@ func (_q *MemoryBankQuery) prepareQuery(ctx context.Context) error {
 func (_q *MemoryBankQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*MemoryBank, error) {
 	var (
 		nodes       = []*MemoryBank{}
+		withFKs     = _q.withFKs
 		_spec       = _q.querySpec()
 		loadedTypes = [2]bool{
 			_q.withCharacter != nil,
 			_q.withUser != nil,
 		}
 	)
+	if _q.withCharacter != nil || _q.withUser != nil {
+		withFKs = true
+	}
+	if withFKs {
+		_spec.Node.Columns = append(_spec.Node.Columns, memorybank.ForeignKeys...)
+	}
 	_spec.ScanValues = func(columns []string) ([]any, error) {
 		return (*MemoryBank).scanValues(nil, columns)
 	}
@@ -420,6 +437,11 @@ func (_q *MemoryBankQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*M
 		nodes = append(nodes, node)
 		node.Edges.loadedTypes = loadedTypes
 		return node.assignValues(columns, values)
+	}
+	_spec.Node.Schema = _q.schemaConfig.MemoryBank
+	ctx = internal.NewSchemaConfigContext(ctx, _q.schemaConfig)
+	if len(_q.modifiers) > 0 {
+		_spec.Modifiers = _q.modifiers
 	}
 	for i := range hooks {
 		hooks[i](ctx, _spec)
@@ -449,7 +471,10 @@ func (_q *MemoryBankQuery) loadCharacter(ctx context.Context, query *CharacterQu
 	ids := make([]uuid.UUID, 0, len(nodes))
 	nodeids := make(map[uuid.UUID][]*MemoryBank)
 	for i := range nodes {
-		fk := nodes[i].CharacterID
+		if nodes[i].character == nil {
+			continue
+		}
+		fk := *nodes[i].character
 		if _, ok := nodeids[fk]; !ok {
 			ids = append(ids, fk)
 		}
@@ -466,7 +491,7 @@ func (_q *MemoryBankQuery) loadCharacter(ctx context.Context, query *CharacterQu
 	for _, n := range neighbors {
 		nodes, ok := nodeids[n.ID]
 		if !ok {
-			return fmt.Errorf(`unexpected foreign-key "character_id" returned %v`, n.ID)
+			return fmt.Errorf(`unexpected foreign-key "character" returned %v`, n.ID)
 		}
 		for i := range nodes {
 			assign(nodes[i], n)
@@ -478,7 +503,10 @@ func (_q *MemoryBankQuery) loadUser(ctx context.Context, query *UserQuery, nodes
 	ids := make([]uuid.UUID, 0, len(nodes))
 	nodeids := make(map[uuid.UUID][]*MemoryBank)
 	for i := range nodes {
-		fk := nodes[i].UserID
+		if nodes[i].user == nil {
+			continue
+		}
+		fk := *nodes[i].user
 		if _, ok := nodeids[fk]; !ok {
 			ids = append(ids, fk)
 		}
@@ -495,7 +523,7 @@ func (_q *MemoryBankQuery) loadUser(ctx context.Context, query *UserQuery, nodes
 	for _, n := range neighbors {
 		nodes, ok := nodeids[n.ID]
 		if !ok {
-			return fmt.Errorf(`unexpected foreign-key "user_id" returned %v`, n.ID)
+			return fmt.Errorf(`unexpected foreign-key "user" returned %v`, n.ID)
 		}
 		for i := range nodes {
 			assign(nodes[i], n)
@@ -506,6 +534,11 @@ func (_q *MemoryBankQuery) loadUser(ctx context.Context, query *UserQuery, nodes
 
 func (_q *MemoryBankQuery) sqlCount(ctx context.Context) (int, error) {
 	_spec := _q.querySpec()
+	_spec.Node.Schema = _q.schemaConfig.MemoryBank
+	ctx = internal.NewSchemaConfigContext(ctx, _q.schemaConfig)
+	if len(_q.modifiers) > 0 {
+		_spec.Modifiers = _q.modifiers
+	}
 	_spec.Node.Columns = _q.ctx.Fields
 	if len(_q.ctx.Fields) > 0 {
 		_spec.Unique = _q.ctx.Unique != nil && *_q.ctx.Unique
@@ -528,12 +561,6 @@ func (_q *MemoryBankQuery) querySpec() *sqlgraph.QuerySpec {
 			if fields[i] != memorybank.FieldID {
 				_spec.Node.Columns = append(_spec.Node.Columns, fields[i])
 			}
-		}
-		if _q.withCharacter != nil {
-			_spec.Node.AddColumnOnce(memorybank.FieldCharacterID)
-		}
-		if _q.withUser != nil {
-			_spec.Node.AddColumnOnce(memorybank.FieldUserID)
 		}
 	}
 	if ps := _q.predicates; len(ps) > 0 {
@@ -574,6 +601,12 @@ func (_q *MemoryBankQuery) sqlQuery(ctx context.Context) *sql.Selector {
 	if _q.ctx.Unique != nil && *_q.ctx.Unique {
 		selector.Distinct()
 	}
+	t1.Schema(_q.schemaConfig.MemoryBank)
+	ctx = internal.NewSchemaConfigContext(ctx, _q.schemaConfig)
+	selector.WithContext(ctx)
+	for _, m := range _q.modifiers {
+		m(selector)
+	}
 	for _, p := range _q.predicates {
 		p(selector)
 	}
@@ -589,6 +622,32 @@ func (_q *MemoryBankQuery) sqlQuery(ctx context.Context) *sql.Selector {
 		selector.Limit(*limit)
 	}
 	return selector
+}
+
+// ForUpdate locks the selected rows against concurrent updates, and prevent them from being
+// updated, deleted or "selected ... for update" by other sessions, until the transaction is
+// either committed or rolled-back.
+func (_q *MemoryBankQuery) ForUpdate(opts ...sql.LockOption) *MemoryBankQuery {
+	if _q.driver.Dialect() == dialect.Postgres {
+		_q.Unique(false)
+	}
+	_q.modifiers = append(_q.modifiers, func(s *sql.Selector) {
+		s.ForUpdate(opts...)
+	})
+	return _q
+}
+
+// ForShare behaves similarly to ForUpdate, except that it acquires a shared mode lock
+// on any rows that are read. Other sessions can read the rows, but cannot modify them
+// until your transaction commits.
+func (_q *MemoryBankQuery) ForShare(opts ...sql.LockOption) *MemoryBankQuery {
+	if _q.driver.Dialect() == dialect.Postgres {
+		_q.Unique(false)
+	}
+	_q.modifiers = append(_q.modifiers, func(s *sql.Selector) {
+		s.ForShare(opts...)
+	})
+	return _q
 }
 
 // MemoryBankGroupBy is the group-by builder for MemoryBank entities.

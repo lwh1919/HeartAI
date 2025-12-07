@@ -40,6 +40,7 @@ func (p *PipelineMessageProcessor) pipelineInit(ctx *common.ConnectionContext, r
 	}
 
 	p.currentPipeline = pipelineInstance
+	p.currentReqID = reqID
 
 	p.logger.InfoContext(ctx.Context(), "Pipeline initialized",
 		slog.String("req_id", reqID))
@@ -73,6 +74,7 @@ func (p *PipelineMessageProcessor) pipelineCleanup(ctx *common.ConnectionContext
 	p.currentPipeline = nil
 	p.processingCtx = nil
 	p.currentImageURL = ""
+	p.currentReqID = ""
 
 	p.logger.InfoContext(ctx.Context(), "Pipeline cleaned up")
 }

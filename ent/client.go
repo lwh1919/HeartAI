@@ -22,6 +22,7 @@ import (
 	"github.com/google/uuid"
 
 	stdsql "database/sql"
+	"demo/ent/internal"
 )
 
 // Client is the client that holds all ent builders.
@@ -64,6 +65,8 @@ type (
 		hooks *hooks
 		// interceptors to execute on queries.
 		inters *inters
+		// schemaConfig contains alternative names for all tables.
+		schemaConfig SchemaConfig
 	}
 	// Option function to configure the client.
 	Option func(*config)
@@ -339,6 +342,9 @@ func (c *CharacterClient) QueryMemoryBanks(_m *Character) *MemoryBankQuery {
 			sqlgraph.To(memorybank.Table, memorybank.FieldID),
 			sqlgraph.Edge(sqlgraph.O2M, false, character.MemoryBanksTable, character.MemoryBanksColumn),
 		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.MemoryBank
+		step.Edge.Schema = schemaConfig.MemoryBank
 		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
 		return fromV, nil
 	}
@@ -488,6 +494,9 @@ func (c *MemoryBankClient) QueryCharacter(_m *MemoryBank) *CharacterQuery {
 			sqlgraph.To(character.Table, character.FieldID),
 			sqlgraph.Edge(sqlgraph.M2O, true, memorybank.CharacterTable, memorybank.CharacterColumn),
 		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Character
+		step.Edge.Schema = schemaConfig.MemoryBank
 		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
 		return fromV, nil
 	}
@@ -504,6 +513,9 @@ func (c *MemoryBankClient) QueryUser(_m *MemoryBank) *UserQuery {
 			sqlgraph.To(user.Table, user.FieldID),
 			sqlgraph.Edge(sqlgraph.M2O, true, memorybank.UserTable, memorybank.UserColumn),
 		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.User
+		step.Edge.Schema = schemaConfig.MemoryBank
 		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
 		return fromV, nil
 	}
@@ -653,6 +665,9 @@ func (c *UserClient) QueryMemoryBanks(_m *User) *MemoryBankQuery {
 			sqlgraph.To(memorybank.Table, memorybank.FieldID),
 			sqlgraph.Edge(sqlgraph.O2M, false, user.MemoryBanksTable, user.MemoryBanksColumn),
 		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.MemoryBank
+		step.Edge.Schema = schemaConfig.MemoryBank
 		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
 		return fromV, nil
 	}
@@ -693,6 +708,18 @@ type (
 		Character, MemoryBank, User []ent.Interceptor
 	}
 )
+
+// SchemaConfig represents alternative schema names for all tables
+// that can be passed at runtime.
+type SchemaConfig = internal.SchemaConfig
+
+// AlternateSchemas allows alternate schema names to be
+// passed into ent operations.
+func AlternateSchema(schemaConfig SchemaConfig) Option {
+	return func(c *config) {
+		c.schemaConfig = schemaConfig
+	}
+}
 
 // ExecContext allows calling the underlying ExecContext method of the driver if it is supported by it.
 // See, database/sql#DB.ExecContext for more information.

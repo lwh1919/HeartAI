@@ -7,6 +7,7 @@ import (
 	"demo/ent/memorybank"
 	"demo/ent/user"
 	"demo/schema"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -15,58 +16,103 @@ import (
 // (default values, validators, hooks and policies) and stitches it
 // to their package variables.
 func init() {
+	characterMixin := schema.Character{}.Mixin()
+	characterMixinFields0 := characterMixin[0].Fields()
+	_ = characterMixinFields0
+	characterMixinFields1 := characterMixin[1].Fields()
+	_ = characterMixinFields1
 	characterFields := schema.Character{}.Fields()
 	_ = characterFields
+	// characterDescCreatedAt is the schema descriptor for created_at field.
+	characterDescCreatedAt := characterMixinFields1[0].Descriptor()
+	// character.DefaultCreatedAt holds the default value on creation for the created_at field.
+	character.DefaultCreatedAt = characterDescCreatedAt.Default.(func() time.Time)
+	// characterDescUpdatedAt is the schema descriptor for updated_at field.
+	characterDescUpdatedAt := characterMixinFields1[1].Descriptor()
+	// character.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	character.DefaultUpdatedAt = characterDescUpdatedAt.Default.(func() time.Time)
+	// character.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	character.UpdateDefaultUpdatedAt = characterDescUpdatedAt.UpdateDefault.(func() time.Time)
 	// characterDescName is the schema descriptor for name field.
-	characterDescName := characterFields[1].Descriptor()
+	characterDescName := characterFields[0].Descriptor()
 	// character.NameValidator is a validator for the "name" field. It is called by the builders before save.
 	character.NameValidator = characterDescName.Validators[0].(func(string) error)
 	// characterDescDescription is the schema descriptor for description field.
-	characterDescDescription := characterFields[2].Descriptor()
+	characterDescDescription := characterFields[1].Descriptor()
 	// character.DefaultDescription holds the default value on creation for the description field.
 	character.DefaultDescription = characterDescDescription.Default.(string)
 	// characterDescSystemPrompt is the schema descriptor for system_prompt field.
-	characterDescSystemPrompt := characterFields[3].Descriptor()
+	characterDescSystemPrompt := characterFields[2].Descriptor()
 	// character.DefaultSystemPrompt holds the default value on creation for the system_prompt field.
 	character.DefaultSystemPrompt = characterDescSystemPrompt.Default.(string)
 	// characterDescBrain is the schema descriptor for brain field.
-	characterDescBrain := characterFields[6].Descriptor()
+	characterDescBrain := characterFields[5].Descriptor()
 	// character.DefaultBrain holds the default value on creation for the brain field.
 	character.DefaultBrain = characterDescBrain.Default.(map[string]interface{})
 	// characterDescVoice is the schema descriptor for voice field.
-	characterDescVoice := characterFields[7].Descriptor()
+	characterDescVoice := characterFields[6].Descriptor()
 	// character.DefaultVoice holds the default value on creation for the voice field.
 	character.DefaultVoice = characterDescVoice.Default.(map[string]interface{})
 	// characterDescEar is the schema descriptor for ear field.
-	characterDescEar := characterFields[8].Descriptor()
+	characterDescEar := characterFields[7].Descriptor()
 	// character.DefaultEar holds the default value on creation for the ear field.
 	character.DefaultEar = characterDescEar.Default.(map[string]interface{})
 	// characterDescID is the schema descriptor for id field.
-	characterDescID := characterFields[0].Descriptor()
+	characterDescID := characterMixinFields0[0].Descriptor()
 	// character.DefaultID holds the default value on creation for the id field.
 	character.DefaultID = characterDescID.Default.(func() uuid.UUID)
+	memorybankMixin := schema.MemoryBank{}.Mixin()
+	memorybankMixinFields0 := memorybankMixin[0].Fields()
+	_ = memorybankMixinFields0
+	memorybankMixinFields1 := memorybankMixin[1].Fields()
+	_ = memorybankMixinFields1
 	memorybankFields := schema.MemoryBank{}.Fields()
 	_ = memorybankFields
+	// memorybankDescCreatedAt is the schema descriptor for created_at field.
+	memorybankDescCreatedAt := memorybankMixinFields1[0].Descriptor()
+	// memorybank.DefaultCreatedAt holds the default value on creation for the created_at field.
+	memorybank.DefaultCreatedAt = memorybankDescCreatedAt.Default.(func() time.Time)
+	// memorybankDescUpdatedAt is the schema descriptor for updated_at field.
+	memorybankDescUpdatedAt := memorybankMixinFields1[1].Descriptor()
+	// memorybank.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	memorybank.DefaultUpdatedAt = memorybankDescUpdatedAt.Default.(func() time.Time)
+	// memorybank.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	memorybank.UpdateDefaultUpdatedAt = memorybankDescUpdatedAt.UpdateDefault.(func() time.Time)
 	// memorybankDescSummaryMemories is the schema descriptor for summary_memories field.
-	memorybankDescSummaryMemories := memorybankFields[3].Descriptor()
+	memorybankDescSummaryMemories := memorybankFields[0].Descriptor()
 	// memorybank.DefaultSummaryMemories holds the default value on creation for the summary_memories field.
 	memorybank.DefaultSummaryMemories = memorybankDescSummaryMemories.Default.(string)
 	// memorybankDescSummaryLastRound is the schema descriptor for summary_last_round field.
-	memorybankDescSummaryLastRound := memorybankFields[4].Descriptor()
+	memorybankDescSummaryLastRound := memorybankFields[1].Descriptor()
 	// memorybank.DefaultSummaryLastRound holds the default value on creation for the summary_last_round field.
 	memorybank.DefaultSummaryLastRound = memorybankDescSummaryLastRound.Default.(string)
 	// memorybankDescID is the schema descriptor for id field.
-	memorybankDescID := memorybankFields[0].Descriptor()
+	memorybankDescID := memorybankMixinFields0[0].Descriptor()
 	// memorybank.DefaultID holds the default value on creation for the id field.
 	memorybank.DefaultID = memorybankDescID.Default.(func() uuid.UUID)
+	userMixin := schema.User{}.Mixin()
+	userMixinFields0 := userMixin[0].Fields()
+	_ = userMixinFields0
+	userMixinFields1 := userMixin[1].Fields()
+	_ = userMixinFields1
 	userFields := schema.User{}.Fields()
 	_ = userFields
+	// userDescCreatedAt is the schema descriptor for created_at field.
+	userDescCreatedAt := userMixinFields1[0].Descriptor()
+	// user.DefaultCreatedAt holds the default value on creation for the created_at field.
+	user.DefaultCreatedAt = userDescCreatedAt.Default.(func() time.Time)
+	// userDescUpdatedAt is the schema descriptor for updated_at field.
+	userDescUpdatedAt := userMixinFields1[1].Descriptor()
+	// user.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	user.DefaultUpdatedAt = userDescUpdatedAt.Default.(func() time.Time)
+	// user.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	user.UpdateDefaultUpdatedAt = userDescUpdatedAt.UpdateDefault.(func() time.Time)
 	// userDescName is the schema descriptor for name field.
-	userDescName := userFields[1].Descriptor()
+	userDescName := userFields[0].Descriptor()
 	// user.NameValidator is a validator for the "name" field. It is called by the builders before save.
 	user.NameValidator = userDescName.Validators[0].(func(string) error)
 	// userDescID is the schema descriptor for id field.
-	userDescID := userFields[0].Descriptor()
+	userDescID := userMixinFields0[0].Descriptor()
 	// user.DefaultID holds the default value on creation for the id field.
 	user.DefaultID = userDescID.Default.(func() uuid.UUID)
 }

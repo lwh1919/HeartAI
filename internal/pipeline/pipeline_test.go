@@ -151,7 +151,7 @@ DONE:
 		select {
 		case <-checkInterval.C:
 			// 检查是否有 VLM 上下文
-			messages := llmClient.Messages()
+			messages := llmClient.GetMessages()
 			for _, msg := range messages {
 				if msg.OfAssistant != nil && msg.OfAssistant.Content.OfString.Valid() {
 					content := msg.OfAssistant.Content.OfString.Value
@@ -172,7 +172,7 @@ DONE:
 
 VLM_CHECK:
 	// 最终验证 VLM 结果
-	messages := llmClient.Messages()
+	messages := llmClient.GetMessages()
 	hasVLMContext := false
 	var vlmContent string
 

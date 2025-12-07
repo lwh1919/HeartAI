@@ -5,6 +5,7 @@ package ent
 import (
 	"context"
 	"demo/ent/character"
+	"demo/ent/internal"
 	"demo/ent/memorybank"
 	"demo/ent/predicate"
 	"demo/ent/user"
@@ -31,31 +32,9 @@ func (_u *MemoryBankUpdate) Where(ps ...predicate.MemoryBank) *MemoryBankUpdate 
 	return _u
 }
 
-// SetCharacterID sets the "character_id" field.
-func (_u *MemoryBankUpdate) SetCharacterID(v uuid.UUID) *MemoryBankUpdate {
-	_u.mutation.SetCharacterID(v)
-	return _u
-}
-
-// SetNillableCharacterID sets the "character_id" field if the given value is not nil.
-func (_u *MemoryBankUpdate) SetNillableCharacterID(v *uuid.UUID) *MemoryBankUpdate {
-	if v != nil {
-		_u.SetCharacterID(*v)
-	}
-	return _u
-}
-
-// SetUserID sets the "user_id" field.
-func (_u *MemoryBankUpdate) SetUserID(v uuid.UUID) *MemoryBankUpdate {
-	_u.mutation.SetUserID(v)
-	return _u
-}
-
-// SetNillableUserID sets the "user_id" field if the given value is not nil.
-func (_u *MemoryBankUpdate) SetNillableUserID(v *uuid.UUID) *MemoryBankUpdate {
-	if v != nil {
-		_u.SetUserID(*v)
-	}
+// SetUpdatedAt sets the "updated_at" field.
+func (_u *MemoryBankUpdate) SetUpdatedAt(v time.Time) *MemoryBankUpdate {
+	_u.mutation.SetUpdatedAt(v)
 	return _u
 }
 
@@ -87,16 +66,16 @@ func (_u *MemoryBankUpdate) SetNillableSummaryLastRound(v *string) *MemoryBankUp
 	return _u
 }
 
-// SetUpdatedAt sets the "updated_at" field.
-func (_u *MemoryBankUpdate) SetUpdatedAt(v time.Time) *MemoryBankUpdate {
-	_u.mutation.SetUpdatedAt(v)
+// SetCharacterID sets the "character" edge to the Character entity by ID.
+func (_u *MemoryBankUpdate) SetCharacterID(id uuid.UUID) *MemoryBankUpdate {
+	_u.mutation.SetCharacterID(id)
 	return _u
 }
 
-// SetNillableUpdatedAt sets the "updated_at" field if the given value is not nil.
-func (_u *MemoryBankUpdate) SetNillableUpdatedAt(v *time.Time) *MemoryBankUpdate {
-	if v != nil {
-		_u.SetUpdatedAt(*v)
+// SetNillableCharacterID sets the "character" edge to the Character entity by ID if the given value is not nil.
+func (_u *MemoryBankUpdate) SetNillableCharacterID(id *uuid.UUID) *MemoryBankUpdate {
+	if id != nil {
+		_u = _u.SetCharacterID(*id)
 	}
 	return _u
 }
@@ -104,6 +83,20 @@ func (_u *MemoryBankUpdate) SetNillableUpdatedAt(v *time.Time) *MemoryBankUpdate
 // SetCharacter sets the "character" edge to the Character entity.
 func (_u *MemoryBankUpdate) SetCharacter(v *Character) *MemoryBankUpdate {
 	return _u.SetCharacterID(v.ID)
+}
+
+// SetUserID sets the "user" edge to the User entity by ID.
+func (_u *MemoryBankUpdate) SetUserID(id uuid.UUID) *MemoryBankUpdate {
+	_u.mutation.SetUserID(id)
+	return _u
+}
+
+// SetNillableUserID sets the "user" edge to the User entity by ID if the given value is not nil.
+func (_u *MemoryBankUpdate) SetNillableUserID(id *uuid.UUID) *MemoryBankUpdate {
+	if id != nil {
+		_u = _u.SetUserID(*id)
+	}
+	return _u
 }
 
 // SetUser sets the "user" edge to the User entity.
@@ -130,6 +123,7 @@ func (_u *MemoryBankUpdate) ClearUser() *MemoryBankUpdate {
 
 // Save executes the query and returns the number of nodes affected by the update operation.
 func (_u *MemoryBankUpdate) Save(ctx context.Context) (int, error) {
+	_u.defaults()
 	return withHooks(ctx, _u.sqlSave, _u.mutation, _u.hooks)
 }
 
@@ -155,21 +149,15 @@ func (_u *MemoryBankUpdate) ExecX(ctx context.Context) {
 	}
 }
 
-// check runs all checks and user-defined validators on the builder.
-func (_u *MemoryBankUpdate) check() error {
-	if _u.mutation.CharacterCleared() && len(_u.mutation.CharacterIDs()) > 0 {
-		return errors.New(`ent: clearing a required unique edge "MemoryBank.character"`)
+// defaults sets the default values of the builder before save.
+func (_u *MemoryBankUpdate) defaults() {
+	if _, ok := _u.mutation.UpdatedAt(); !ok {
+		v := memorybank.UpdateDefaultUpdatedAt()
+		_u.mutation.SetUpdatedAt(v)
 	}
-	if _u.mutation.UserCleared() && len(_u.mutation.UserIDs()) > 0 {
-		return errors.New(`ent: clearing a required unique edge "MemoryBank.user"`)
-	}
-	return nil
 }
 
 func (_u *MemoryBankUpdate) sqlSave(ctx context.Context) (_node int, err error) {
-	if err := _u.check(); err != nil {
-		return _node, err
-	}
 	_spec := sqlgraph.NewUpdateSpec(memorybank.Table, memorybank.Columns, sqlgraph.NewFieldSpec(memorybank.FieldID, field.TypeUUID))
 	if ps := _u.mutation.predicates; len(ps) > 0 {
 		_spec.Predicate = func(selector *sql.Selector) {
@@ -178,14 +166,14 @@ func (_u *MemoryBankUpdate) sqlSave(ctx context.Context) (_node int, err error) 
 			}
 		}
 	}
+	if value, ok := _u.mutation.UpdatedAt(); ok {
+		_spec.SetField(memorybank.FieldUpdatedAt, field.TypeTime, value)
+	}
 	if value, ok := _u.mutation.SummaryMemories(); ok {
 		_spec.SetField(memorybank.FieldSummaryMemories, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.SummaryLastRound(); ok {
 		_spec.SetField(memorybank.FieldSummaryLastRound, field.TypeString, value)
-	}
-	if value, ok := _u.mutation.UpdatedAt(); ok {
-		_spec.SetField(memorybank.FieldUpdatedAt, field.TypeTime, value)
 	}
 	if _u.mutation.CharacterCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -198,6 +186,7 @@ func (_u *MemoryBankUpdate) sqlSave(ctx context.Context) (_node int, err error) 
 				IDSpec: sqlgraph.NewFieldSpec(character.FieldID, field.TypeUUID),
 			},
 		}
+		edge.Schema = _u.schemaConfig.MemoryBank
 		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
 	}
 	if nodes := _u.mutation.CharacterIDs(); len(nodes) > 0 {
@@ -211,6 +200,7 @@ func (_u *MemoryBankUpdate) sqlSave(ctx context.Context) (_node int, err error) 
 				IDSpec: sqlgraph.NewFieldSpec(character.FieldID, field.TypeUUID),
 			},
 		}
+		edge.Schema = _u.schemaConfig.MemoryBank
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
@@ -227,6 +217,7 @@ func (_u *MemoryBankUpdate) sqlSave(ctx context.Context) (_node int, err error) 
 				IDSpec: sqlgraph.NewFieldSpec(user.FieldID, field.TypeUUID),
 			},
 		}
+		edge.Schema = _u.schemaConfig.MemoryBank
 		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
 	}
 	if nodes := _u.mutation.UserIDs(); len(nodes) > 0 {
@@ -240,11 +231,14 @@ func (_u *MemoryBankUpdate) sqlSave(ctx context.Context) (_node int, err error) 
 				IDSpec: sqlgraph.NewFieldSpec(user.FieldID, field.TypeUUID),
 			},
 		}
+		edge.Schema = _u.schemaConfig.MemoryBank
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
 		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
+	_spec.Node.Schema = _u.schemaConfig.MemoryBank
+	ctx = internal.NewSchemaConfigContext(ctx, _u.schemaConfig)
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
 			err = &NotFoundError{memorybank.Label}
@@ -265,31 +259,9 @@ type MemoryBankUpdateOne struct {
 	mutation *MemoryBankMutation
 }
 
-// SetCharacterID sets the "character_id" field.
-func (_u *MemoryBankUpdateOne) SetCharacterID(v uuid.UUID) *MemoryBankUpdateOne {
-	_u.mutation.SetCharacterID(v)
-	return _u
-}
-
-// SetNillableCharacterID sets the "character_id" field if the given value is not nil.
-func (_u *MemoryBankUpdateOne) SetNillableCharacterID(v *uuid.UUID) *MemoryBankUpdateOne {
-	if v != nil {
-		_u.SetCharacterID(*v)
-	}
-	return _u
-}
-
-// SetUserID sets the "user_id" field.
-func (_u *MemoryBankUpdateOne) SetUserID(v uuid.UUID) *MemoryBankUpdateOne {
-	_u.mutation.SetUserID(v)
-	return _u
-}
-
-// SetNillableUserID sets the "user_id" field if the given value is not nil.
-func (_u *MemoryBankUpdateOne) SetNillableUserID(v *uuid.UUID) *MemoryBankUpdateOne {
-	if v != nil {
-		_u.SetUserID(*v)
-	}
+// SetUpdatedAt sets the "updated_at" field.
+func (_u *MemoryBankUpdateOne) SetUpdatedAt(v time.Time) *MemoryBankUpdateOne {
+	_u.mutation.SetUpdatedAt(v)
 	return _u
 }
 
@@ -321,16 +293,16 @@ func (_u *MemoryBankUpdateOne) SetNillableSummaryLastRound(v *string) *MemoryBan
 	return _u
 }
 
-// SetUpdatedAt sets the "updated_at" field.
-func (_u *MemoryBankUpdateOne) SetUpdatedAt(v time.Time) *MemoryBankUpdateOne {
-	_u.mutation.SetUpdatedAt(v)
+// SetCharacterID sets the "character" edge to the Character entity by ID.
+func (_u *MemoryBankUpdateOne) SetCharacterID(id uuid.UUID) *MemoryBankUpdateOne {
+	_u.mutation.SetCharacterID(id)
 	return _u
 }
 
-// SetNillableUpdatedAt sets the "updated_at" field if the given value is not nil.
-func (_u *MemoryBankUpdateOne) SetNillableUpdatedAt(v *time.Time) *MemoryBankUpdateOne {
-	if v != nil {
-		_u.SetUpdatedAt(*v)
+// SetNillableCharacterID sets the "character" edge to the Character entity by ID if the given value is not nil.
+func (_u *MemoryBankUpdateOne) SetNillableCharacterID(id *uuid.UUID) *MemoryBankUpdateOne {
+	if id != nil {
+		_u = _u.SetCharacterID(*id)
 	}
 	return _u
 }
@@ -338,6 +310,20 @@ func (_u *MemoryBankUpdateOne) SetNillableUpdatedAt(v *time.Time) *MemoryBankUpd
 // SetCharacter sets the "character" edge to the Character entity.
 func (_u *MemoryBankUpdateOne) SetCharacter(v *Character) *MemoryBankUpdateOne {
 	return _u.SetCharacterID(v.ID)
+}
+
+// SetUserID sets the "user" edge to the User entity by ID.
+func (_u *MemoryBankUpdateOne) SetUserID(id uuid.UUID) *MemoryBankUpdateOne {
+	_u.mutation.SetUserID(id)
+	return _u
+}
+
+// SetNillableUserID sets the "user" edge to the User entity by ID if the given value is not nil.
+func (_u *MemoryBankUpdateOne) SetNillableUserID(id *uuid.UUID) *MemoryBankUpdateOne {
+	if id != nil {
+		_u = _u.SetUserID(*id)
+	}
+	return _u
 }
 
 // SetUser sets the "user" edge to the User entity.
@@ -377,6 +363,7 @@ func (_u *MemoryBankUpdateOne) Select(field string, fields ...string) *MemoryBan
 
 // Save executes the query and returns the updated MemoryBank entity.
 func (_u *MemoryBankUpdateOne) Save(ctx context.Context) (*MemoryBank, error) {
+	_u.defaults()
 	return withHooks(ctx, _u.sqlSave, _u.mutation, _u.hooks)
 }
 
@@ -402,21 +389,15 @@ func (_u *MemoryBankUpdateOne) ExecX(ctx context.Context) {
 	}
 }
 
-// check runs all checks and user-defined validators on the builder.
-func (_u *MemoryBankUpdateOne) check() error {
-	if _u.mutation.CharacterCleared() && len(_u.mutation.CharacterIDs()) > 0 {
-		return errors.New(`ent: clearing a required unique edge "MemoryBank.character"`)
+// defaults sets the default values of the builder before save.
+func (_u *MemoryBankUpdateOne) defaults() {
+	if _, ok := _u.mutation.UpdatedAt(); !ok {
+		v := memorybank.UpdateDefaultUpdatedAt()
+		_u.mutation.SetUpdatedAt(v)
 	}
-	if _u.mutation.UserCleared() && len(_u.mutation.UserIDs()) > 0 {
-		return errors.New(`ent: clearing a required unique edge "MemoryBank.user"`)
-	}
-	return nil
 }
 
 func (_u *MemoryBankUpdateOne) sqlSave(ctx context.Context) (_node *MemoryBank, err error) {
-	if err := _u.check(); err != nil {
-		return _node, err
-	}
 	_spec := sqlgraph.NewUpdateSpec(memorybank.Table, memorybank.Columns, sqlgraph.NewFieldSpec(memorybank.FieldID, field.TypeUUID))
 	id, ok := _u.mutation.ID()
 	if !ok {
@@ -442,14 +423,14 @@ func (_u *MemoryBankUpdateOne) sqlSave(ctx context.Context) (_node *MemoryBank, 
 			}
 		}
 	}
+	if value, ok := _u.mutation.UpdatedAt(); ok {
+		_spec.SetField(memorybank.FieldUpdatedAt, field.TypeTime, value)
+	}
 	if value, ok := _u.mutation.SummaryMemories(); ok {
 		_spec.SetField(memorybank.FieldSummaryMemories, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.SummaryLastRound(); ok {
 		_spec.SetField(memorybank.FieldSummaryLastRound, field.TypeString, value)
-	}
-	if value, ok := _u.mutation.UpdatedAt(); ok {
-		_spec.SetField(memorybank.FieldUpdatedAt, field.TypeTime, value)
 	}
 	if _u.mutation.CharacterCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -462,6 +443,7 @@ func (_u *MemoryBankUpdateOne) sqlSave(ctx context.Context) (_node *MemoryBank, 
 				IDSpec: sqlgraph.NewFieldSpec(character.FieldID, field.TypeUUID),
 			},
 		}
+		edge.Schema = _u.schemaConfig.MemoryBank
 		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
 	}
 	if nodes := _u.mutation.CharacterIDs(); len(nodes) > 0 {
@@ -475,6 +457,7 @@ func (_u *MemoryBankUpdateOne) sqlSave(ctx context.Context) (_node *MemoryBank, 
 				IDSpec: sqlgraph.NewFieldSpec(character.FieldID, field.TypeUUID),
 			},
 		}
+		edge.Schema = _u.schemaConfig.MemoryBank
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
@@ -491,6 +474,7 @@ func (_u *MemoryBankUpdateOne) sqlSave(ctx context.Context) (_node *MemoryBank, 
 				IDSpec: sqlgraph.NewFieldSpec(user.FieldID, field.TypeUUID),
 			},
 		}
+		edge.Schema = _u.schemaConfig.MemoryBank
 		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
 	}
 	if nodes := _u.mutation.UserIDs(); len(nodes) > 0 {
@@ -504,11 +488,14 @@ func (_u *MemoryBankUpdateOne) sqlSave(ctx context.Context) (_node *MemoryBank, 
 				IDSpec: sqlgraph.NewFieldSpec(user.FieldID, field.TypeUUID),
 			},
 		}
+		edge.Schema = _u.schemaConfig.MemoryBank
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
 		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
+	_spec.Node.Schema = _u.schemaConfig.MemoryBank
+	ctx = internal.NewSchemaConfigContext(ctx, _u.schemaConfig)
 	_node = &MemoryBank{config: _u.config}
 	_spec.Assign = _node.assignValues
 	_spec.ScanValues = _node.scanValues

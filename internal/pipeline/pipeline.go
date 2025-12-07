@@ -194,10 +194,15 @@ func (p *Pipeline) consumeLLMResponse(
 		}
 	}()
 
-	// 等待 TTS 连接就绪
+	// 等待 TTS 连接就绪（同时检查 context 取消）
 	p.logger.InfoContext(p.ctx, "等待 TTS 连接...")
-	<-ttsReadyChan
-	p.logger.InfoContext(p.ctx, "TTS 连接成功")
+	select {
+	case <-p.ctx.Done():
+		p.logger.WarnContext(p.ctx, "Context cancelled while waiting for TTS")
+		return
+	case <-ttsReadyChan:
+		p.logger.InfoContext(p.ctx, "TTS 连接成功")
+	}
 
 	haveResponse := false
 	fullResponse := ""
@@ -256,12 +261,23 @@ func (p *Pipeline) consumeTTSResponse(
 ) {
 	hasNonEmptyAudio := false
 
+	// 确保在所有退出路径发送 IsLast，让下游正确结束
+	sendIsLast := func() {
+		pipelineResponseChan <- PipelineResponse{
+			ReqID:        p.reqID,
+			ResponseType: PipelineResponseTypeAudio,
+			IsLast:       true,
+		}
+	}
+
 	for {
 		select {
 		case <-p.ctx.Done():
+			sendIsLast()
 			return
 		case ttsResponse, ok := <-ttsResponseChan:
 			if !ok {
+				sendIsLast()
 				return
 			}
 
@@ -272,6 +288,7 @@ func (p *Pipeline) consumeTTSResponse(
 				}
 				p.logger.ErrorContext(p.ctx, "TTS error",
 					slog.String("error", ttsResponse.Error.Error()))
+				sendIsLast()
 				return
 			}
 
@@ -285,6 +302,7 @@ func (p *Pipeline) consumeTTSResponse(
 					ReqID: p.reqID,
 					Error: errors.New("silent TTS: no audio output"),
 				}
+				sendIsLast()
 				return
 			}
 
