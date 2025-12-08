@@ -9,6 +9,9 @@ import (
 // Character is the predicate function for character builders.
 type Character func(*sql.Selector)
 
+// ConfigKV is the predicate function for configkv builders.
+type ConfigKV func(*sql.Selector)
+
 // MemoryBank is the predicate function for memorybank builders.
 type MemoryBank func(*sql.Selector)
 

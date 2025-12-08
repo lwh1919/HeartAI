@@ -8,6 +8,7 @@ import "context"
 // that can be passed at runtime.
 type SchemaConfig struct {
 	Character  string // Character table.
+	ConfigKV   string // ConfigKV table.
 	MemoryBank string // MemoryBank table.
 	User       string // User table.
 }

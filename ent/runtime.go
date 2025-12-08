@@ -4,6 +4,7 @@ package ent
 
 import (
 	"demo/ent/character"
+	"demo/ent/configkv"
 	"demo/ent/memorybank"
 	"demo/ent/user"
 	"demo/schema"
@@ -61,6 +62,39 @@ func init() {
 	characterDescID := characterMixinFields0[0].Descriptor()
 	// character.DefaultID holds the default value on creation for the id field.
 	character.DefaultID = characterDescID.Default.(func() uuid.UUID)
+	configkvMixin := schema.ConfigKV{}.Mixin()
+	configkvMixinFields0 := configkvMixin[0].Fields()
+	_ = configkvMixinFields0
+	configkvMixinFields1 := configkvMixin[1].Fields()
+	_ = configkvMixinFields1
+	configkvFields := schema.ConfigKV{}.Fields()
+	_ = configkvFields
+	// configkvDescCreatedAt is the schema descriptor for created_at field.
+	configkvDescCreatedAt := configkvMixinFields1[0].Descriptor()
+	// configkv.DefaultCreatedAt holds the default value on creation for the created_at field.
+	configkv.DefaultCreatedAt = configkvDescCreatedAt.Default.(func() time.Time)
+	// configkvDescUpdatedAt is the schema descriptor for updated_at field.
+	configkvDescUpdatedAt := configkvMixinFields1[1].Descriptor()
+	// configkv.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	configkv.DefaultUpdatedAt = configkvDescUpdatedAt.Default.(func() time.Time)
+	// configkv.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	configkv.UpdateDefaultUpdatedAt = configkvDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// configkvDescKey is the schema descriptor for key field.
+	configkvDescKey := configkvFields[0].Descriptor()
+	// configkv.KeyValidator is a validator for the "key" field. It is called by the builders before save.
+	configkv.KeyValidator = configkvDescKey.Validators[0].(func(string) error)
+	// configkvDescValue is the schema descriptor for value field.
+	configkvDescValue := configkvFields[1].Descriptor()
+	// configkv.DefaultValue holds the default value on creation for the value field.
+	configkv.DefaultValue = configkvDescValue.Default.(string)
+	// configkvDescDescription is the schema descriptor for description field.
+	configkvDescDescription := configkvFields[2].Descriptor()
+	// configkv.DefaultDescription holds the default value on creation for the description field.
+	configkv.DefaultDescription = configkvDescDescription.Default.(string)
+	// configkvDescID is the schema descriptor for id field.
+	configkvDescID := configkvMixinFields0[0].Descriptor()
+	// configkv.DefaultID holds the default value on creation for the id field.
+	configkv.DefaultID = configkvDescID.Default.(func() uuid.UUID)
 	memorybankMixin := schema.MemoryBank{}.Mixin()
 	memorybankMixinFields0 := memorybankMixin[0].Fields()
 	_ = memorybankMixinFields0

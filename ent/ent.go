@@ -5,6 +5,7 @@ package ent
 import (
 	"context"
 	"demo/ent/character"
+	"demo/ent/configkv"
 	"demo/ent/memorybank"
 	"demo/ent/user"
 	"errors"
@@ -76,6 +77,7 @@ func checkColumn(t, c string) error {
 	initCheck.Do(func() {
 		columnCheck = sql.NewColumnCheck(map[string]func(string) bool{
 			character.Table:  character.ValidColumn,
+			configkv.Table:   configkv.ValidColumn,
 			memorybank.Table: memorybank.ValidColumn,
 			user.Table:       user.ValidColumn,
 		})

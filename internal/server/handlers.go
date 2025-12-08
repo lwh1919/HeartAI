@@ -58,6 +58,7 @@ func (s *Server) handleWebSocket(c echo.Context) error {
 		Logger:           s.logger,
 		CharacterService: s.deps.CharacterService,
 		MemoryService:    s.deps.MemoryService,
+		ConfigClient:     s.deps.ConfigClient,
 	})
 	// 设置用户 ID (如果需要用户认证，可以从请求中提取)
 	handler.SetUserID(uuid.Nil) // 暂时使用 Nil，后续可以从 JWT 提取

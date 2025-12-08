@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"demo/internal/config"
+	"demo/internal/configkv"
 	"demo/internal/pipeline/interfaces"
 
 	"github.com/openai/openai-go"
@@ -27,6 +28,9 @@ type Pipeline struct {
 	llmClient interfaces.LLMClient
 	ttsClient interfaces.TTSClient
 	vlmClient interfaces.VLMClient
+
+	// 配置客户端（可选）
+	configClient *configkv.Client
 
 	// 音频验证器
 	audioValidator *AudioValidator
@@ -59,6 +63,7 @@ type NewPipelineParams struct {
 	LLMClient         interfaces.LLMClient
 	TTSClient         interfaces.TTSClient
 	VLMClient         interfaces.VLMClient
+	ConfigClient      *configkv.Client // 配置客户端（可选）
 	Logger            *slog.Logger
 }
 
@@ -73,6 +78,7 @@ func NewPipeline(params NewPipelineParams) (*Pipeline, error) {
 		llmClient:      params.LLMClient,
 		ttsClient:      params.TTSClient,
 		vlmClient:      params.VLMClient,
+		configClient:   params.ConfigClient,
 		audioValidator: NewAudioValidator(logger), // 初始化音频验证器
 		logger:         logger,
 	}, nil
@@ -332,13 +338,11 @@ func (p *Pipeline) startVLMAsync(imageUrl string) {
 		return
 	}
 
-	// 使用配置管理获取 VLM 提示词
-	// 参考 backend-ng: vlmPrompt, err := p.configKv.FetchVLMPrompt(ctx.Context())
+	// 从 ConfigKV 获取 VLM 提示词，如果没有配置则使用默认值
 	vlmPrompt := config.DefaultVLMPrompt
-	// TODO: 未来可以从配置中心读取：
-	// if p.configKv != nil {
-	//     vlmPrompt, _ = p.configKv.FetchVLMPrompt(p.ctx)
-	// }
+	if p.configClient != nil {
+		vlmPrompt = p.configClient.FetchVLMPrompt(p.connCtx)
+	}
 
 	// ✅ 使用连接级 Context，允许 VLM 在请求被打断后继续完成
 	// 参考 backend-ng: VLM 分析通常需要 3-5 秒，不应该被用户打断中止

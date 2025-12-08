@@ -41,6 +41,7 @@ func (p *PipelineMessageProcessor) pipelineInit(ctx *common.ConnectionContext, r
 		LLMClient:         p.handler.GetLLMClient(),
 		TTSClient:         p.handler.GetTTSClient(),
 		VLMClient:         p.handler.GetVLMClient(),
+		ConfigClient:      p.handler.GetConfigClient(), // 配置客户端
 		Logger:            p.logger,
 	})
 	if err != nil {

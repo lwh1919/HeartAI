@@ -27,6 +27,20 @@ func (TimeMixin) Fields() []ent.Field {
 	}
 }
 
+// SoftDeleteMixin 软删除 Mixin
+type SoftDeleteMixin struct {
+	mixin.Schema
+}
+
+func (SoftDeleteMixin) Fields() []ent.Field {
+	return []ent.Field{
+		field.Time("deleted_at").
+			Optional().
+			Nillable().
+			Comment("软删除时间"),
+	}
+}
+
 // IDMixin UUID 主键 Mixin
 type IDMixin struct {
 	mixin.Schema

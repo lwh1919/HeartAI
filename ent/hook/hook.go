@@ -20,6 +20,18 @@ func (f CharacterFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, e
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.CharacterMutation", m)
 }
 
+// The ConfigKVFunc type is an adapter to allow the use of ordinary
+// function as ConfigKV mutator.
+type ConfigKVFunc func(context.Context, *ent.ConfigKVMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f ConfigKVFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.ConfigKVMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.ConfigKVMutation", m)
+}
+
 // The MemoryBankFunc type is an adapter to allow the use of ordinary
 // function as MemoryBank mutator.
 type MemoryBankFunc func(context.Context, *ent.MemoryBankMutation) (ent.Value, error)

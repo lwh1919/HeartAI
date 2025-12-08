@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"demo/internal/configkv"
 	"demo/internal/models/memory"
 	"demo/internal/pipeline/interfaces"
 
@@ -16,17 +17,26 @@ import (
 )
 
 type MemoryService struct {
-	memoryModel *memory.MemoryModel
-	summarizer  Summarizer // 新增：摘要生成器
-	logger      *slog.Logger
+	memoryModel  *memory.MemoryModel
+	configClient *configkv.Client // 配置客户端
+	summarizer   Summarizer       // 摘要生成器
+	logger       *slog.Logger
 }
 
+// NewMemoryService 创建 MemoryService
+// configClient 可以为 nil，此时使用默认提示词
 func NewMemoryService(memoryModel *memory.MemoryModel, logger *slog.Logger) *MemoryService {
 	return &MemoryService{
-		memoryModel: memoryModel,
-		summarizer:  nil, // 延迟初始化，在 OnPipelineStop 时注入
-		logger:      logger,
+		memoryModel:  memoryModel,
+		configClient: nil, // 可选，延迟注入
+		summarizer:   nil, // 延迟初始化，在 OnPipelineStop 时注入
+		logger:       logger,
 	}
+}
+
+// SetConfigClient 设置配置客户端（可选）
+func (s *MemoryService) SetConfigClient(client *configkv.Client) {
+	s.configClient = client
 }
 
 // InitSummarizer 初始化摘要生成器
@@ -61,7 +71,9 @@ func (s *MemoryService) GenerateGreetingPrompt(
 		vars["last_round_summary"] = "N/A"
 	}
 
-	prompt := ReplaceVariables(PromptGreetingWithMemory, vars)
+	// 从 ConfigKV 获取提示词模板，如果没有配置则使用默认值
+	promptTemplate := s.getGreetingPromptTemplate(ctx)
+	prompt := ReplaceVariables(promptTemplate, vars)
 
 	s.logger.InfoContext(ctx, "Generated greeting prompt",
 		slog.String("character_id", characterID.String()),
@@ -69,6 +81,14 @@ func (s *MemoryService) GenerateGreetingPrompt(
 		slog.Bool("has_memory", memoryBank != nil && memoryBank.SummaryLastRound != ""))
 
 	return prompt, nil
+}
+
+// getGreetingPromptTemplate 获取打招呼提示词模板
+func (s *MemoryService) getGreetingPromptTemplate(ctx context.Context) string {
+	if s.configClient != nil {
+		return s.configClient.FetchGreetingPrompt(ctx)
+	}
+	return PromptGreetingWithMemory
 }
 
 // OnPipelineStop 在 Pipeline 停止时调用，进行记忆整合
@@ -164,12 +184,15 @@ func (s *MemoryService) summarizeLastRound(
 	ctx context.Context,
 	messages []openai.ChatCompletionMessageParamUnion,
 ) (string, error) {
+	// 从 ConfigKV 获取提示词模板
+	promptTemplate := s.getLastRoundPromptTemplate(ctx)
+
 	// 使用占位符解析器构建提示词
 	prompt := ParseLastRoundPrompt(LastRoundParams{
 		CharacterLanguage: "en-US", // TODO: 从角色配置读取
-		Prompt:            PromptSummarizeLastRound,
+		Prompt:            promptTemplate,
 		Messages:          messages,
-	}, PromptSummarizeLastRound)
+	}, promptTemplate)
 
 	s.logger.DebugContext(ctx, "Summarizing last round",
 		slog.Int("messages_count", len(messages)),
@@ -188,6 +211,14 @@ func (s *MemoryService) summarizeLastRound(
 	return summary, nil
 }
 
+// getLastRoundPromptTemplate 获取最近一轮摘要提示词模板
+func (s *MemoryService) getLastRoundPromptTemplate(ctx context.Context) string {
+	if s.configClient != nil {
+		return s.configClient.FetchMemoryLastRoundPrompt(ctx)
+	}
+	return PromptSummarizeLastRound
+}
+
 // consolidateMemory 整合长期记忆
 // 使用 Summarizer 接口和占位符解析器
 func (s *MemoryService) consolidateMemory(
@@ -195,13 +226,16 @@ func (s *MemoryService) consolidateMemory(
 	existingMemory string,
 	messages []openai.ChatCompletionMessageParamUnion,
 ) (string, error) {
+	// 从 ConfigKV 获取提示词模板
+	promptTemplate := s.getMemorySummaryPromptTemplate(ctx)
+
 	// 使用占位符解析器构建提示词
 	prompt := ParseSummarizeMessagesPrompt(SummarizeParams{
 		CharacterLanguage: "en-US", // TODO: 从角色配置读取
-		Prompt:            PromptConsolidateMemory,
+		Prompt:            promptTemplate,
 		Messages:          messages,
 		LastSummary:       existingMemory,
-	}, PromptConsolidateMemory)
+	}, promptTemplate)
 
 	s.logger.DebugContext(ctx, "Consolidating memory",
 		slog.Int("existing_len", len(existingMemory)),
@@ -220,6 +254,14 @@ func (s *MemoryService) consolidateMemory(
 		slog.Int("new_len", len(consolidated)))
 
 	return consolidated, nil
+}
+
+// getMemorySummaryPromptTemplate 获取记忆整合提示词模板
+func (s *MemoryService) getMemorySummaryPromptTemplate(ctx context.Context) string {
+	if s.configClient != nil {
+		return s.configClient.FetchMemorySummaryPrompt(ctx)
+	}
+	return PromptConsolidateMemory
 }
 
 func filterConversationMessages(messages []openai.ChatCompletionMessageParamUnion) []openai.ChatCompletionMessageParamUnion {

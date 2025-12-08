@@ -30,6 +30,22 @@ var (
 		Columns:    CharactersColumns,
 		PrimaryKey: []*schema.Column{CharactersColumns[0]},
 	}
+	// ConfigKvsColumns holds the columns for the "config_kvs" table.
+	ConfigKvsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID, Unique: true},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "deleted_at", Type: field.TypeTime, Nullable: true},
+		{Name: "key", Type: field.TypeString, Unique: true},
+		{Name: "value", Type: field.TypeString, Default: ""},
+		{Name: "description", Type: field.TypeString, Default: ""},
+	}
+	// ConfigKvsTable holds the schema information for the "config_kvs" table.
+	ConfigKvsTable = &schema.Table{
+		Name:       "config_kvs",
+		Columns:    ConfigKvsColumns,
+		PrimaryKey: []*schema.Column{ConfigKvsColumns[0]},
+	}
 	// MemoryBanksColumns holds the columns for the "memory_banks" table.
 	MemoryBanksColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUUID, Unique: true},
@@ -83,6 +99,7 @@ var (
 	// Tables holds all the tables in the schema.
 	Tables = []*schema.Table{
 		CharactersTable,
+		ConfigKvsTable,
 		MemoryBanksTable,
 		UsersTable,
 	}

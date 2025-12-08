@@ -10,8 +10,10 @@ import (
 	"time"
 
 	"demo/internal/config"
+	"demo/internal/configkv"
 	"demo/internal/database"
 	"demo/internal/models/characters"
+	configkvmodel "demo/internal/models/configkv"
 	memorymodel "demo/internal/models/memory"
 	"demo/internal/server"
 	"demo/internal/services/character"
@@ -57,14 +59,19 @@ func run() error {
 		return fmt.Errorf("auto migrate database: %w", err)
 	}
 
-	// 5. 创建依赖（分层：Model → Service）
+	// 5. 创建依赖（分层：Model → Client → Service）
 	// Model 层（数据访问）
 	characterModel := characters.NewCharacterModel(db)
 	memoryModel := memorymodel.NewMemoryModel(db, appLogger)
+	configKVModel := configkvmodel.NewConfigKVModel(db, appLogger)
+
+	// Client 层（配置管理）
+	configClient := configkv.NewClient(configKVModel, appLogger)
 
 	// Service 层（业务逻辑）
 	characterService := character.NewCharacterService(characterModel, appLogger)
 	memoryService := memory.NewMemoryService(memoryModel, appLogger)
+	memoryService.SetConfigClient(configClient) // 注入配置客户端
 
 	// 6. 创建并注册路由（注入 Service 层依赖）
 	serverHost := config.GetEnv("SERVER_HOST", "0.0.0.0")
@@ -72,6 +79,7 @@ func run() error {
 	srv := server.NewServer(serverHost, serverPort, appLogger, server.ServerDeps{
 		CharacterService: characterService,
 		MemoryService:    memoryService,
+		ConfigClient:     configClient,
 	})
 	srv.RegisterRoutes()
 

@@ -12,6 +12,7 @@ import (
 	"demo/ent/migrate"
 
 	"demo/ent/character"
+	"demo/ent/configkv"
 	"demo/ent/memorybank"
 	"demo/ent/user"
 
@@ -32,6 +33,8 @@ type Client struct {
 	Schema *migrate.Schema
 	// Character is the client for interacting with the Character builders.
 	Character *CharacterClient
+	// ConfigKV is the client for interacting with the ConfigKV builders.
+	ConfigKV *ConfigKVClient
 	// MemoryBank is the client for interacting with the MemoryBank builders.
 	MemoryBank *MemoryBankClient
 	// User is the client for interacting with the User builders.
@@ -48,6 +51,7 @@ func NewClient(opts ...Option) *Client {
 func (c *Client) init() {
 	c.Schema = migrate.NewSchema(c.driver)
 	c.Character = NewCharacterClient(c.config)
+	c.ConfigKV = NewConfigKVClient(c.config)
 	c.MemoryBank = NewMemoryBankClient(c.config)
 	c.User = NewUserClient(c.config)
 }
@@ -145,6 +149,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		ctx:        ctx,
 		config:     cfg,
 		Character:  NewCharacterClient(cfg),
+		ConfigKV:   NewConfigKVClient(cfg),
 		MemoryBank: NewMemoryBankClient(cfg),
 		User:       NewUserClient(cfg),
 	}, nil
@@ -167,6 +172,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		ctx:        ctx,
 		config:     cfg,
 		Character:  NewCharacterClient(cfg),
+		ConfigKV:   NewConfigKVClient(cfg),
 		MemoryBank: NewMemoryBankClient(cfg),
 		User:       NewUserClient(cfg),
 	}, nil
@@ -198,6 +204,7 @@ func (c *Client) Close() error {
 // In order to add hooks to a specific client, call: `client.Node.Use(...)`.
 func (c *Client) Use(hooks ...Hook) {
 	c.Character.Use(hooks...)
+	c.ConfigKV.Use(hooks...)
 	c.MemoryBank.Use(hooks...)
 	c.User.Use(hooks...)
 }
@@ -206,6 +213,7 @@ func (c *Client) Use(hooks ...Hook) {
 // In order to add interceptors to a specific client, call: `client.Node.Intercept(...)`.
 func (c *Client) Intercept(interceptors ...Interceptor) {
 	c.Character.Intercept(interceptors...)
+	c.ConfigKV.Intercept(interceptors...)
 	c.MemoryBank.Intercept(interceptors...)
 	c.User.Intercept(interceptors...)
 }
@@ -215,6 +223,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 	switch m := m.(type) {
 	case *CharacterMutation:
 		return c.Character.mutate(ctx, m)
+	case *ConfigKVMutation:
+		return c.ConfigKV.mutate(ctx, m)
 	case *MemoryBankMutation:
 		return c.MemoryBank.mutate(ctx, m)
 	case *UserMutation:
@@ -373,6 +383,139 @@ func (c *CharacterClient) mutate(ctx context.Context, m *CharacterMutation) (Val
 		return (&CharacterDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown Character mutation op: %q", m.Op())
+	}
+}
+
+// ConfigKVClient is a client for the ConfigKV schema.
+type ConfigKVClient struct {
+	config
+}
+
+// NewConfigKVClient returns a client for the ConfigKV from the given config.
+func NewConfigKVClient(c config) *ConfigKVClient {
+	return &ConfigKVClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `configkv.Hooks(f(g(h())))`.
+func (c *ConfigKVClient) Use(hooks ...Hook) {
+	c.hooks.ConfigKV = append(c.hooks.ConfigKV, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `configkv.Intercept(f(g(h())))`.
+func (c *ConfigKVClient) Intercept(interceptors ...Interceptor) {
+	c.inters.ConfigKV = append(c.inters.ConfigKV, interceptors...)
+}
+
+// Create returns a builder for creating a ConfigKV entity.
+func (c *ConfigKVClient) Create() *ConfigKVCreate {
+	mutation := newConfigKVMutation(c.config, OpCreate)
+	return &ConfigKVCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of ConfigKV entities.
+func (c *ConfigKVClient) CreateBulk(builders ...*ConfigKVCreate) *ConfigKVCreateBulk {
+	return &ConfigKVCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *ConfigKVClient) MapCreateBulk(slice any, setFunc func(*ConfigKVCreate, int)) *ConfigKVCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &ConfigKVCreateBulk{err: fmt.Errorf("calling to ConfigKVClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*ConfigKVCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &ConfigKVCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for ConfigKV.
+func (c *ConfigKVClient) Update() *ConfigKVUpdate {
+	mutation := newConfigKVMutation(c.config, OpUpdate)
+	return &ConfigKVUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *ConfigKVClient) UpdateOne(_m *ConfigKV) *ConfigKVUpdateOne {
+	mutation := newConfigKVMutation(c.config, OpUpdateOne, withConfigKV(_m))
+	return &ConfigKVUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *ConfigKVClient) UpdateOneID(id uuid.UUID) *ConfigKVUpdateOne {
+	mutation := newConfigKVMutation(c.config, OpUpdateOne, withConfigKVID(id))
+	return &ConfigKVUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for ConfigKV.
+func (c *ConfigKVClient) Delete() *ConfigKVDelete {
+	mutation := newConfigKVMutation(c.config, OpDelete)
+	return &ConfigKVDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *ConfigKVClient) DeleteOne(_m *ConfigKV) *ConfigKVDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *ConfigKVClient) DeleteOneID(id uuid.UUID) *ConfigKVDeleteOne {
+	builder := c.Delete().Where(configkv.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &ConfigKVDeleteOne{builder}
+}
+
+// Query returns a query builder for ConfigKV.
+func (c *ConfigKVClient) Query() *ConfigKVQuery {
+	return &ConfigKVQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeConfigKV},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a ConfigKV entity by its id.
+func (c *ConfigKVClient) Get(ctx context.Context, id uuid.UUID) (*ConfigKV, error) {
+	return c.Query().Where(configkv.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *ConfigKVClient) GetX(ctx context.Context, id uuid.UUID) *ConfigKV {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *ConfigKVClient) Hooks() []Hook {
+	return c.hooks.ConfigKV
+}
+
+// Interceptors returns the client interceptors.
+func (c *ConfigKVClient) Interceptors() []Interceptor {
+	return c.inters.ConfigKV
+}
+
+func (c *ConfigKVClient) mutate(ctx context.Context, m *ConfigKVMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&ConfigKVCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&ConfigKVUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&ConfigKVUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&ConfigKVDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown ConfigKV mutation op: %q", m.Op())
 	}
 }
 
@@ -702,10 +845,10 @@ func (c *UserClient) mutate(ctx context.Context, m *UserMutation) (Value, error)
 // hooks and interceptors per client, for fast access.
 type (
 	hooks struct {
-		Character, MemoryBank, User []ent.Hook
+		Character, ConfigKV, MemoryBank, User []ent.Hook
 	}
 	inters struct {
-		Character, MemoryBank, User []ent.Interceptor
+		Character, ConfigKV, MemoryBank, User []ent.Interceptor
 	}
 )
 

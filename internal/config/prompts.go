@@ -28,10 +28,10 @@ User Environment: [Your analysis]`
 	// DefaultCharacterLanguage 默认角色语言
 	DefaultCharacterLanguage = "en-US"
 
-	// DefaultDialogPrompt 默认角色对话提示词模板
+	// DefaultDialogSystemPrompt 默认角色对话系统提示词模板
 	// 参考 demo.md: 定义 AI 角色如何进行对话
 	// 占位符: ${character_language}, $personality$, $memory$
-	DefaultDialogPrompt = `# Role: AI Digital Human
+	DefaultDialogSystemPrompt = `# Role: AI Digital Human
 You are an AI digital human engaging in a real-time, instantaneous voice conversation.
 
 Language: ${character_language}
@@ -59,11 +59,64 @@ $personality$
 ---
 # Chat Memory:
 $memory$`
-)
 
-// TODO: 未来可以从数据库或配置中心读取这些提示词
-// 参考 backend-ng 的 ConfigKV 设计：
-// - configKv.FetchVLMPrompt(ctx)
-// - configKv.FetchMemoryPrompt(ctx)
-// - configKv.FetchGreetingPrompt(ctx)
-// - configKv.FetchDialogPrompt(ctx)
+	// DefaultGreetingPrompt 默认打招呼提示词
+	// 占位符：${client_timezone}, ${last_round_summary}
+	DefaultGreetingPrompt = `# Task: Proactive Greeting
+You must now proactively greet the user to start the conversation.
+
+## Context Variables:
+* **Time:** ${client_timezone}
+* **Memory:** ${last_round_summary}
+
+## Greeting Rules:
+1.  **Case 1: (Memory Exists)** If ${last_round_summary} is not "N/A", combine time with a reference to the last conversation.
+2.  **Case 2: (No Memory)** If ${last_round_summary} is "N/A", use time and a general opening.
+
+## Rules:
+* **Brevity:** 1-2 sentences maximum.
+* **Question:** End with a simple question to open a new topic.
+
+# Action:
+Generate your opening greeting now.`
+
+	// DefaultSummarizeLastRoundPrompt 最近一轮对话摘要提示词
+	// 占位符：${messages}
+	DefaultSummarizeLastRoundPrompt = `# Task: Summarize Last Conversation
+You are a "Conversation Summarizer" agent. Analyze the transcript and extract key, memorable facts.
+
+**Input: New Conversation Transcript**
+${messages}
+
+## Logic:
+1.  **Significant Info:** New facts about the user, plans, preferences.
+2.  **Insignificant Info:** Greetings, pleasantries, no lasting value.
+
+## Output:
+* **If Value Found:** Generate a concise summary of significant facts.
+* **If No Value:** Output exactly: **N/A**`
+
+	// DefaultConsolidateMemoryPrompt 记忆整合提示词
+	// 占位符：${memory}, ${messages}
+	DefaultConsolidateMemoryPrompt = `# Task: Consolidate Conversation Memory
+You are a "Memory Consolidation" agent. Analyze transcript and update the existing memory.
+
+**Input 1: Summary of Past Conversations**:
+${memory}
+
+**Input 2: New Conversation Transcript**:
+${messages}
+
+## Logic:
+1.  **Case 1 (No New Value):** If no significant new info, output the original memory exactly.
+2.  **Case 2 (New Value Found):** Merge key new facts with existing facts.
+
+## Output Rules for Case 2:
+1.  **Integrate:** Merge new facts with existing ones.
+2.  **Update, Don't Append:** Replace vague facts with specific ones.
+3.  **Be Factual:** Stay objective.
+4.  **Format:** Single, dense paragraph.
+
+# Action:
+Execute the consolidation task now.`
+)

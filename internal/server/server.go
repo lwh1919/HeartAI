@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"demo/internal/configkv"
 	"demo/internal/services/character"
 	"demo/internal/services/memory"
 
@@ -24,10 +25,11 @@ type Server struct {
 	shutdownChan chan struct{} // 用于通知所有 WebSocket 连接优雅关闭
 }
 
-// ServerDeps 服务器依赖（只依赖 Service 层）
+// ServerDeps 服务器依赖（只依赖 Service 层和 Client 层）
 type ServerDeps struct {
 	CharacterService *character.CharacterService
 	MemoryService    *memory.MemoryService
+	ConfigClient     *configkv.Client // 配置客户端
 }
 
 // NewServer 创建服务器实例

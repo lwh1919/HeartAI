@@ -6,6 +6,7 @@ import (
 	"log/slog"
 
 	"demo/ent"
+	"demo/internal/configkv"
 	"demo/internal/pipeline/asr"
 	"demo/internal/pipeline/interfaces"
 	"demo/internal/pipeline/llm"
@@ -32,9 +33,10 @@ type ConnectionHandler struct {
 	character *ent.Character
 	userID    uuid.UUID
 
-	// 服务层（不直接依赖 Model）
+	// 服务层和配置客户端
 	characterService *character.CharacterService
 	memoryService    *memory.MemoryService
+	configClient     *configkv.Client // 配置客户端
 
 	logger *slog.Logger
 }
@@ -44,6 +46,7 @@ type NewConnectionHandlerParams struct {
 	Logger           *slog.Logger
 	CharacterService *character.CharacterService
 	MemoryService    *memory.MemoryService
+	ConfigClient     *configkv.Client // 配置客户端（可选）
 }
 
 // NewConnectionHandler 创建连接处理器
@@ -52,6 +55,7 @@ func NewConnectionHandler(params NewConnectionHandlerParams) *ConnectionHandler 
 		logger:           params.Logger,
 		characterService: params.CharacterService,
 		memoryService:    params.MemoryService,
+		configClient:     params.ConfigClient,
 	}
 }
 
@@ -182,4 +186,9 @@ func (h *ConnectionHandler) SetUserID(userID uuid.UUID) {
 // GetMemoryService 获取 Memory Service
 func (h *ConnectionHandler) GetMemoryService() *memory.MemoryService {
 	return h.memoryService
+}
+
+// GetConfigClient 获取配置客户端
+func (h *ConnectionHandler) GetConfigClient() *configkv.Client {
+	return h.configClient
 }

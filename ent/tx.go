@@ -16,6 +16,8 @@ type Tx struct {
 	config
 	// Character is the client for interacting with the Character builders.
 	Character *CharacterClient
+	// ConfigKV is the client for interacting with the ConfigKV builders.
+	ConfigKV *ConfigKVClient
 	// MemoryBank is the client for interacting with the MemoryBank builders.
 	MemoryBank *MemoryBankClient
 	// User is the client for interacting with the User builders.
@@ -152,6 +154,7 @@ func (tx *Tx) Client() *Client {
 
 func (tx *Tx) init() {
 	tx.Character = NewCharacterClient(tx.config)
+	tx.ConfigKV = NewConfigKVClient(tx.config)
 	tx.MemoryBank = NewMemoryBankClient(tx.config)
 	tx.User = NewUserClient(tx.config)
 }
