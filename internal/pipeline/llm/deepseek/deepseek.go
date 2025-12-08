@@ -151,7 +151,7 @@ func (c *DeepSeekLLMClient) SendMessage(
 
 		// 保存对话历史（线程安全）
 		if len(acc.Choices) > 0 {
-			fullResponse := acc.Choices[0].Message.Content
+			fullResponse := acc.Choices[0].Message.Content //我们只使用 acc.Choices[0].Message.Content（最终答案）保存到历史。
 			assistantMessage := openai.AssistantMessage(fullResponse)
 
 			c.mu.Lock()

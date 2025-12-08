@@ -10,6 +10,8 @@ import (
 	"demo/internal/pipeline/tts/mock"
 )
 
+//TODO 目前tts只是对象复用，后续应该做成真正的连接级别复用
+
 // NewTTSClient 创建 TTS 客户端（根据环境变量 TTS_PROVIDER 选择）
 func NewTTSClient(logger *slog.Logger) (interfaces.TTSClient, error) {
 	providerType := os.Getenv("TTS_PROVIDER")

@@ -7,9 +7,7 @@ import (
 	"net/http"
 	"time"
 
-	"demo/ent"
-	"demo/internal/models/characters"
-	memory_model "demo/internal/models/memory"
+	"demo/internal/services/character"
 	"demo/internal/services/memory"
 
 	"github.com/labstack/echo/v4"
@@ -18,13 +16,18 @@ import (
 
 // Server HTTP 服务器
 type Server struct {
-	echo           *echo.Echo
-	host           string
-	port           int
-	logger         *slog.Logger
-	characterModel *characters.CharacterModel
-	memoryService  *memory.MemoryService
-	shutdownChan   chan struct{} // 用于通知所有 WebSocket 连接优雅关闭
+	echo         *echo.Echo
+	host         string
+	port         int
+	logger       *slog.Logger
+	deps         ServerDeps
+	shutdownChan chan struct{} // 用于通知所有 WebSocket 连接优雅关闭
+}
+
+// ServerDeps 服务器依赖（只依赖 Service 层）
+type ServerDeps struct {
+	CharacterService *character.CharacterService
+	MemoryService    *memory.MemoryService
 }
 
 // NewServer 创建服务器实例
@@ -32,54 +35,44 @@ func NewServer(
 	host string,
 	port int,
 	logger *slog.Logger,
-	db *ent.Client,
+	deps ServerDeps,
 ) *Server {
 	e := echo.New()
 
-	// 隐藏 Banner
-	e.HideBanner = true
-	e.HidePort = true
+	// // 隐藏 Banner
+	// e.HideBanner = true
+	// e.HidePort = true
 
 	// 配置中间件
-	e.Use(middleware.Recover())
-	e.Use(middleware.CORS())
 	e.Use(middleware.RequestID())
-
-	// 自定义日志中间件
+	e.Use(middleware.Recover()) //无法捕获goroutine的panic
+	e.Use(middleware.CORS())
 	e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
+			start := time.Now()
 			req := c.Request()
-			res := c.Response()
-
 			err := next(c)
-
-			logger.Info("HTTP request",
+			duration := time.Since(start)
+			status := c.Response().Status
+			logger.Info("HTTP",
 				slog.String("method", req.Method),
 				slog.String("path", req.URL.Path),
-				slog.Int("status", res.Status),
-				slog.String("remote_ip", c.RealIP()),
-				slog.String("request_id", c.Response().Header().Get(echo.HeaderXRequestID)),
+				slog.Int("status", status),
+				slog.String("duration", fmt.Sprintf("%.2fms", duration.Seconds()*1000)),
+				slog.String("ip", c.RealIP()),
 			)
 
 			return err
 		}
 	})
 
-	// 创建数据访问层（Model 层）
-	characterModel := characters.NewCharacterModel(db)
-	memoryModel := memory_model.NewMemoryModel(db, logger)
-
-	// 创建服务层
-	memoryService := memory.NewMemoryService(memoryModel, logger)
-
 	return &Server{
-		echo:           e,
-		host:           host,
-		port:           port,
-		logger:         logger,
-		characterModel: characterModel,
-		memoryService:  memoryService,
-		shutdownChan:   make(chan struct{}),
+		echo:         e,
+		host:         host,
+		port:         port,
+		logger:       logger,
+		deps:         deps, //依赖注入
+		shutdownChan: make(chan struct{}),
 	}
 }
 
@@ -87,27 +80,23 @@ func NewServer(
 func (s *Server) RegisterRoutes() {
 	// 健康检查
 	s.echo.GET("/health", s.handleHealth)
-
 	// WebSocket 连接
 	s.echo.GET("/ws/conversation", s.handleWebSocket)
+}
 
-	// TODO: 添加其他 HTTP API 路由
-	// s.echo.GET("/api/characters", s.handleListCharacters)
-	// s.echo.POST("/api/characters", s.handleCreateCharacter)
+// Echo 返回 Echo 实例（用于测试）
+func (s *Server) Echo() *echo.Echo {
+	return s.echo
 }
 
 // Start 启动服务器
 func (s *Server) Start() error {
 	addr := fmt.Sprintf("%s:%d", s.host, s.port)
-
-	s.logger.Info("Starting HTTP server",
-		slog.String("address", addr),
-	)
-
+	s.logger.Info("Starting HTTP server", slog.String("address", addr))
 	if err := s.echo.Start(addr); err != nil && err != http.ErrServerClosed {
 		return fmt.Errorf("failed to start server: %w", err)
 	}
-
+	s.logger.Info("HTTP server started successfully", slog.String("address", addr))
 	return nil
 }
 

@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"runtime/debug"
 	"strings"
 	"time"
 
+	"demo/internal/config"
 	"demo/internal/pipeline/interfaces"
 
 	"github.com/openai/openai-go"
@@ -319,8 +321,10 @@ func (p *Pipeline) consumeTTSResponse(
 func (p *Pipeline) startVLMAsync(imageUrl string) {
 	defer func() {
 		if r := recover(); r != nil {
-			p.logger.WarnContext(p.ctx, "VLM panic recovered",
-				slog.Any("error", r))
+			p.logger.ErrorContext(p.ctx, "VLM panic recovered",
+				slog.Any("panic", r),
+				slog.String("stack", string(debug.Stack())),
+				slog.String("req_id", p.reqID))
 		}
 	}()
 
@@ -328,13 +332,21 @@ func (p *Pipeline) startVLMAsync(imageUrl string) {
 		return
 	}
 
+	// 使用配置管理获取 VLM 提示词
+	// 参考 backend-ng: vlmPrompt, err := p.configKv.FetchVLMPrompt(ctx.Context())
+	vlmPrompt := config.DefaultVLMPrompt
+	// TODO: 未来可以从配置中心读取：
+	// if p.configKv != nil {
+	//     vlmPrompt, _ = p.configKv.FetchVLMPrompt(p.ctx)
+	// }
+
 	// ✅ 使用连接级 Context，允许 VLM 在请求被打断后继续完成
 	// 参考 backend-ng: VLM 分析通常需要 3-5 秒，不应该被用户打断中止
 	// VLM 结果会被添加到 LLM 的对话历史中，后续请求仍然可以使用
 	p.vlmClient.Init(interfaces.VLMClientParams{
 		ReqCtx: p.connCtx, // 使用连接级 Context
 		ReqID:  p.reqID,
-		Prompt: "用一句话描述用户表情、形象/穿着、肢体语言和周遭环境",
+		Prompt: vlmPrompt,
 	})
 
 	startTime := time.Now()

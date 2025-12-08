@@ -115,7 +115,7 @@ func TestE2EWebSocketFullFlow(t *testing.T) {
 		time.Sleep(5 * time.Second)
 
 		// 验证记忆
-		memoryBank, err := memoryModel.GetMemory(ctx, memory_model.GetMemoryParams{
+		memoryBank, err := memoryModel.Get(ctx, memory_model.GetFilters{
 			CharacterID: testCharacter.ID,
 			UserID:      testUser.ID,
 		})

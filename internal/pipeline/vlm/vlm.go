@@ -13,9 +13,6 @@ import (
 func NewVLMClient(logger *slog.Logger) (interfaces.VLMClient, error) {
 	providerType := os.Getenv("VLM_PROVIDER")
 
-	logger.Info("Creating VLM client",
-		slog.String("provider", providerType))
-
 	switch providerType {
 	case "qwen":
 		return qwen.NewQwenVLMClient(logger)

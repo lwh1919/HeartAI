@@ -16,30 +16,10 @@ import (
 	"github.com/openai/openai-go"
 )
 
-// HandleMessage 路由消息到对应的处理器
-// 参考 backend-ng/internal/realtime/servers/pipeline/connection.go
-func (p *PipelineMessageProcessor) HandleMessage(ctx *common.ConnectionContext, msg *demov1.Message) error {
-	p.logger.DebugContext(ctx.Context(), "Handling message",
-		slog.String("type", msg.Type.String()),
-		slog.String("req_id", msg.RequestId))
-
-	switch msg.Type {
-	case demov1.MessageType_MESSAGE_TYPE_CLIENT_SESSION_START:
-		return p.onClientSessionStart(ctx, msg.GetClientSessionStart())
-	case demov1.MessageType_MESSAGE_TYPE_CLIENT_SESSION_END:
-		return p.onClientSessionEnd(ctx, msg.GetClientSessionEnd())
-	case demov1.MessageType_MESSAGE_TYPE_CLIENT_SPEECH_START:
-		return p.onClientSpeechStart(ctx, msg.GetClientSpeechStart())
-	case demov1.MessageType_MESSAGE_TYPE_CLIENT_SPEECH_END:
-		return p.onClientSpeechEnd(ctx, msg.GetClientSpeechEnd())
-	case demov1.MessageType_MESSAGE_TYPE_CLIENT_TEXT_INPUT:
-		return p.onClientTextInput(ctx, msg.GetClientTextInput())
-	default:
-		p.logger.WarnContext(ctx.Context(), "Unknown message type",
-			slog.String("type", msg.Type.String()))
-		return fmt.Errorf("unknown message type: %s", msg.Type.String())
-	}
-}
+// ========================================
+// Request 层 - 客户端事件处理
+// 参考 backend-ng/internal/realtime/servers/pipeline/request.go
+// ========================================
 
 // onClientSessionStart 处理会话开始
 func (p *PipelineMessageProcessor) onClientSessionStart(ctx *common.ConnectionContext, data *demov1.ClientSessionStartData) error {
@@ -405,34 +385,4 @@ func (p *PipelineMessageProcessor) onClientTextInput(ctx *common.ConnectionConte
 	p.logger.InfoContext(ctx.Context(), "Text input pipeline started successfully")
 
 	return nil
-}
-
-// pipelineStartAudio 启动音频处理 Pipeline
-func (p *PipelineMessageProcessor) pipelineStartAudio(ctx *common.ConnectionContext, audioURL string, imageURL string) {
-	p.mu.RLock()
-	pipelineInstance := p.currentPipeline
-	responseCh := p.pipelineResponseCh
-	p.mu.RUnlock()
-
-	if pipelineInstance == nil || responseCh == nil {
-		p.logger.ErrorContext(ctx.Context(), "Pipeline not initialized")
-		return
-	}
-
-	pipelineInstance.StartWithAudio(audioURL, imageURL, responseCh)
-}
-
-// pipelineStartText 启动文本处理 Pipeline
-func (p *PipelineMessageProcessor) pipelineStartText(ctx *common.ConnectionContext, message openai.ChatCompletionMessageParamUnion, imageURL string) {
-	p.mu.RLock()
-	pipelineInstance := p.currentPipeline
-	responseCh := p.pipelineResponseCh
-	p.mu.RUnlock()
-
-	if pipelineInstance == nil || responseCh == nil {
-		p.logger.ErrorContext(ctx.Context(), "Pipeline not initialized")
-		return
-	}
-
-	pipelineInstance.StartWithText(message, imageURL, responseCh)
 }

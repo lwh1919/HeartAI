@@ -19,6 +19,7 @@ type QwenASRClient struct {
 	apiURL string
 	apiKey string
 	model  string
+	prompt string // ASR 提示词，用于上下文增强
 	logger *slog.Logger
 	client *http.Client
 }
@@ -27,10 +28,22 @@ type QwenASRClient struct {
 // 客户端实例可以被多个请求并发复用
 // 使用统一的 config 包读取环境变量
 func NewQwenASRClient(logger *slog.Logger) *QwenASRClient {
+	// 读取 ASR 提示词配置
+	prompt := config.GetEnv("QWEN_ASR_PROMPT", "")
+	if prompt == "" {
+		prompt = config.DefaultASRPrompt // 使用默认提示词
+	}
+
+	logger.Info("Creating QwenASRClient",
+		slog.String("api_url", config.GetEnv("QWEN_ASR_API_URL", "https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation")),
+		slog.String("model", config.GetEnv("QWEN_ASR_MODEL", "qwen3-asr-flash")),
+		slog.String("prompt", prompt))
+
 	return &QwenASRClient{
 		apiURL: config.GetEnv("QWEN_ASR_API_URL", "https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation"),
 		apiKey: config.GetEnv("QWEN_API_KEY", ""),
 		model:  config.GetEnv("QWEN_ASR_MODEL", "qwen3-asr-flash"),
+		prompt: prompt,
 		logger: logger,
 		client: &http.Client{Timeout: 180 * time.Second},
 	}
@@ -48,10 +61,6 @@ func (c *QwenASRClient) SendAudio(ctx context.Context, reqID string, audioURL st
 	if !strings.HasPrefix(audioURL, "http://") && !strings.HasPrefix(audioURL, "https://") {
 		return "", fmt.Errorf("invalid audio URL: must start with http:// or https://")
 	}
-
-	c.logger.Debug("Using audio URL",
-		slog.String("req_id", reqID),
-		slog.String("url", audioURL))
 
 	// 1. 构造 API 请求
 	reqBody, err := c.buildRequest(audioURL)
@@ -80,9 +89,19 @@ func (c *QwenASRClient) SendAudio(ctx context.Context, reqID string, audioURL st
 }
 
 // buildRequest 构造 API 请求体
+// 参考 backend-ng: 使用 system 消息提供上下文增强
 func (c *QwenASRClient) buildRequest(audioURL string) ([]byte, error) {
-	// 构造消息列表（暂时不使用 system 上下文增强）
+	// ✅ 构造消息列表，使用 system 消息提供上下文增强
+	// 参考 backend-ng/internal/pipeline/asr/openai/openai.go:SendAudio
 	messages := []asrMessage{
+		// System 消息：提供 ASR 上下文提示
+		{
+			Role: "system",
+			Content: []asrContent{
+				{Text: c.prompt},
+			},
+		},
+		// User 消息：音频 URL
 		{
 			Role: "user",
 			Content: []asrContent{

@@ -68,7 +68,7 @@ func (r *RequestContext) Cancel() {
 // ConnectionContext 连接级上下文（整个 WebSocket 连接生命周期）
 // 管理 goroutine 生命周期和事件报告
 type ConnectionContext struct {
-	WsConn *websocket.Connection // WebSocket 连接
+	WsConn websocket.IConnection // WebSocket 连接
 
 	// AI Clients（连接级复用）
 	asrClient interfaces.ASRClient
@@ -89,7 +89,7 @@ type ConnectionContext struct {
 // NewConnectionContext 创建连接上下文
 func NewConnectionContext(
 	ctx context.Context,
-	conn *websocket.Connection,
+	conn websocket.IConnection,
 	logger *slog.Logger,
 ) *ConnectionContext {
 	connCtx, cancel := context.WithCancel(ctx)

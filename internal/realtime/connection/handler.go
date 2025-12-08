@@ -6,19 +6,21 @@ import (
 	"log/slog"
 
 	"demo/ent"
-	"demo/internal/models/characters"
 	"demo/internal/pipeline/asr"
 	"demo/internal/pipeline/interfaces"
 	"demo/internal/pipeline/llm"
 	"demo/internal/pipeline/tts"
 	"demo/internal/pipeline/vlm"
+	"demo/internal/services/character"
 	"demo/internal/services/memory"
 
 	"github.com/google/uuid"
 )
 
-// ConnectionHandler 管理连接级资源（AI Clients、角色配置）
-// 生命周期：角色加载后创建 → 连接关闭销毁
+// ConnectionHandler 连接处理器 - 管理WebSocket连接级别的资源
+// 核心职责：为每个WebSocket连接提供AI客户端的生命周期管理和角色配置
+// 设计模式：门面模式（Facade Pattern），封装复杂的AI客户端初始化逻辑
+// 生命周期：当用户连接到某个角色时创建 → WebSocket连接关闭时销毁
 type ConnectionHandler struct {
 	// AI Clients（连接级复用）
 	asrClient interfaces.ASRClient
@@ -30,26 +32,26 @@ type ConnectionHandler struct {
 	character *ent.Character
 	userID    uuid.UUID
 
-	// 数据访问层
-	characterModel *characters.CharacterModel
-	memoryService  *memory.MemoryService
+	// 服务层（不直接依赖 Model）
+	characterService *character.CharacterService
+	memoryService    *memory.MemoryService
 
 	logger *slog.Logger
 }
 
 // NewConnectionHandlerParams 创建参数
 type NewConnectionHandlerParams struct {
-	Logger         *slog.Logger
-	CharacterModel *characters.CharacterModel
-	MemoryService  *memory.MemoryService
+	Logger           *slog.Logger
+	CharacterService *character.CharacterService
+	MemoryService    *memory.MemoryService
 }
 
 // NewConnectionHandler 创建连接处理器
 func NewConnectionHandler(params NewConnectionHandlerParams) *ConnectionHandler {
 	return &ConnectionHandler{
-		logger:         params.Logger,
-		characterModel: params.CharacterModel,
-		memoryService:  params.MemoryService,
+		logger:           params.Logger,
+		characterService: params.CharacterService,
+		memoryService:    params.MemoryService,
 	}
 }
 
@@ -61,8 +63,8 @@ func (h *ConnectionHandler) LoadCharacter(ctx context.Context, characterID strin
 		return fmt.Errorf("invalid character ID: %w", err)
 	}
 
-	// 通过 Model 层加载角色（自动处理软删除过滤）
-	character, err := h.characterModel.Get(ctx, charUUID)
+	// 通过 Service 层加载角色（自动处理软删除过滤）
+	character, err := h.characterService.GetByID(ctx, charUUID)
 	if err != nil {
 		return fmt.Errorf("failed to load character: %w", err)
 	}

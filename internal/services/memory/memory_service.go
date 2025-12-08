@@ -2,6 +2,7 @@ package memory
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -16,13 +17,23 @@ import (
 
 type MemoryService struct {
 	memoryModel *memory.MemoryModel
+	summarizer  Summarizer // 新增：摘要生成器
 	logger      *slog.Logger
 }
 
 func NewMemoryService(memoryModel *memory.MemoryModel, logger *slog.Logger) *MemoryService {
 	return &MemoryService{
 		memoryModel: memoryModel,
+		summarizer:  nil, // 延迟初始化，在 OnPipelineStop 时注入
 		logger:      logger,
+	}
+}
+
+// InitSummarizer 初始化摘要生成器
+// 参考 backend-ng: 在 Pipeline 停止时动态注入 LLM Client
+func (s *MemoryService) InitSummarizer(llmClient interfaces.LLMClient) {
+	if s.summarizer == nil {
+		s.summarizer = NewLLMSummarizer(llmClient, s.logger)
 	}
 }
 
@@ -32,7 +43,7 @@ func (s *MemoryService) GenerateGreetingPrompt(
 	characterID, userID uuid.UUID,
 	clientTimezone string,
 ) (string, error) {
-	memoryBank, err := s.memoryModel.GetMemory(ctx, memory.GetMemoryParams{
+	memoryBank, err := s.memoryModel.Get(ctx, memory.GetFilters{
 		CharacterID: characterID,
 		UserID:      userID,
 	})
@@ -61,17 +72,27 @@ func (s *MemoryService) GenerateGreetingPrompt(
 }
 
 // OnPipelineStop 在 Pipeline 停止时调用，进行记忆整合
+// 注意：使用独立的 context，不受连接关闭影响
+// 参考 backend-ng/internal/grpc/services/realtime/memory/memory.go:OnPipelineStop
 func (s *MemoryService) OnPipelineStop(
-	ctx context.Context,
+	_ context.Context, // 忽略传入的 context
 	characterID, userID uuid.UUID,
 	llmClient interfaces.LLMClient,
 ) error {
-	s.logger.InfoContext(ctx, "Starting memory consolidation",
+	// 使用独立的 context，带超时保护（30秒）
+	// 即使 WebSocket 断开，记忆摘要也会继续执行
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	s.logger.InfoContext(ctx, "Starting memory consolidation (independent context)",
 		slog.String("character_id", characterID.String()),
 		slog.String("user_id", userID.String()))
 
+	// 初始化 Summarizer（注入 LLM Client）
+	s.InitSummarizer(llmClient)
+
 	// 1. 获取现有记忆（可能为空）
-	memoryBank, err := s.memoryModel.GetMemory(ctx, memory.GetMemoryParams{
+	memoryBank, err := s.memoryModel.Get(ctx, memory.GetFilters{
 		CharacterID: characterID,
 		UserID:      userID,
 	})
@@ -93,19 +114,24 @@ func (s *MemoryService) OnPipelineStop(
 		return nil
 	}
 
-	// 3. 生成当前轮对话摘要
-	lastRoundSummary, err := s.summarizeLastRound(ctx, llmClient, conversationMessages)
-	if err != nil {
+	// 3. 生成当前轮对话摘要（使用 Summarizer）
+	lastRoundSummary, err := s.summarizeLastRound(ctx, conversationMessages)
+	if err != nil && !errors.Is(err, ErrNoSummaryGenerated) {
 		s.logger.ErrorContext(ctx, "Failed to summarize last round", slog.String("error", err.Error()))
-		lastRoundSummary = ""
 	}
+	// 如果返回 ErrNoSummaryGenerated，lastRoundSummary 为空字符串
 
-	// 4. 整合长期记忆
+	// 4. 整合长期记忆（使用 Summarizer）
 	var consolidatedMemory string
-	if lastRoundSummary != "" && lastRoundSummary != "N/A" {
-		consolidatedMemory, err = s.consolidateMemory(ctx, llmClient, existingMemory, conversationMessages)
-		if err != nil {
+	if lastRoundSummary != "" {
+		consolidatedMemory, err = s.consolidateMemory(ctx, existingMemory, conversationMessages)
+		if err != nil && !errors.Is(err, ErrNoSummaryGenerated) {
 			s.logger.ErrorContext(ctx, "Failed to consolidate memory", slog.String("error", err.Error()))
+			consolidatedMemory = existingMemory
+		} else if err == nil {
+			// 成功整合
+		} else {
+			// ErrNoSummaryGenerated: 没有新信息，保留旧记忆
 			consolidatedMemory = existingMemory
 		}
 	} else {
@@ -113,11 +139,11 @@ func (s *MemoryService) OnPipelineStop(
 	}
 
 	// 5. Upsert 记忆
-	err = s.memoryModel.UpsertMemory(ctx, memory.UpsertMemoryParams{
+	err = s.memoryModel.Upsert(ctx, memory.UpsertParams{
 		CharacterID:      characterID,
 		UserID:           userID,
-		Summary:          consolidatedMemory,
-		LastRoundSummary: lastRoundSummary,
+		SummaryMemories:  consolidatedMemory,
+		SummaryLastRound: lastRoundSummary,
 	})
 	if err != nil {
 		return fmt.Errorf("failed to upsert memory: %w", err)
@@ -132,62 +158,68 @@ func (s *MemoryService) OnPipelineStop(
 	return nil
 }
 
+// summarizeLastRound 生成最近一轮对话摘要
+// 使用 Summarizer 接口和占位符解析器
 func (s *MemoryService) summarizeLastRound(
 	ctx context.Context,
-	llmClient interfaces.LLMClient,
 	messages []openai.ChatCompletionMessageParamUnion,
 ) (string, error) {
-	conversationText := formatMessagesAsText(messages)
-	vars := map[string]string{"messages": conversationText}
-	prompt := ReplaceVariables(PromptSummarizeLastRound, vars)
+	// 使用占位符解析器构建提示词
+	prompt := ParseLastRoundPrompt(LastRoundParams{
+		CharacterLanguage: "en-US", // TODO: 从角色配置读取
+		Prompt:            PromptSummarizeLastRound,
+		Messages:          messages,
+	}, PromptSummarizeLastRound)
 
-	responseChan := make(chan interfaces.LLMResponse, 10)
-	go llmClient.SendMessage(openai.UserMessage(prompt), responseChan)
+	s.logger.DebugContext(ctx, "Summarizing last round",
+		slog.Int("messages_count", len(messages)),
+		slog.Int("prompt_len", len(prompt)))
 
-	var summary strings.Builder
-	for resp := range responseChan {
-		if resp.Error != nil {
-			return "", fmt.Errorf("LLM error during summarization: %w", resp.Error)
-		}
-		summary.WriteString(resp.Message)
+	// 使用 Summarizer 生成摘要
+	summary, err := s.summarizer.Summarize(ctx, prompt)
+	if err != nil {
+		// ErrNoSummaryGenerated 表示对话不值得总结
+		return "", err
 	}
 
-	result := strings.TrimSpace(summary.String())
-	s.logger.DebugContext(ctx, "Generated last round summary", slog.Int("summary_len", len(result)))
+	s.logger.DebugContext(ctx, "Generated last round summary",
+		slog.Int("summary_len", len(summary)))
 
-	return result, nil
+	return summary, nil
 }
 
+// consolidateMemory 整合长期记忆
+// 使用 Summarizer 接口和占位符解析器
 func (s *MemoryService) consolidateMemory(
 	ctx context.Context,
-	llmClient interfaces.LLMClient,
 	existingMemory string,
 	messages []openai.ChatCompletionMessageParamUnion,
 ) (string, error) {
-	conversationText := formatMessagesAsText(messages)
-	vars := map[string]string{
-		"memory":   existingMemory,
-		"messages": conversationText,
+	// 使用占位符解析器构建提示词
+	prompt := ParseSummarizeMessagesPrompt(SummarizeParams{
+		CharacterLanguage: "en-US", // TODO: 从角色配置读取
+		Prompt:            PromptConsolidateMemory,
+		Messages:          messages,
+		LastSummary:       existingMemory,
+	}, PromptConsolidateMemory)
+
+	s.logger.DebugContext(ctx, "Consolidating memory",
+		slog.Int("existing_len", len(existingMemory)),
+		slog.Int("messages_count", len(messages)),
+		slog.Int("prompt_len", len(prompt)))
+
+	// 使用 Summarizer 生成整合后的记忆
+	consolidated, err := s.summarizer.Summarize(ctx, prompt)
+	if err != nil {
+		// ErrNoSummaryGenerated 表示没有新信息需要整合
+		return existingMemory, err
 	}
-	prompt := ReplaceVariables(PromptConsolidateMemory, vars)
 
-	responseChan := make(chan interfaces.LLMResponse, 10)
-	go llmClient.SendMessage(openai.UserMessage(prompt), responseChan)
-
-	var consolidated strings.Builder
-	for resp := range responseChan {
-		if resp.Error != nil {
-			return "", fmt.Errorf("LLM error during consolidation: %w", resp.Error)
-		}
-		consolidated.WriteString(resp.Message)
-	}
-
-	result := strings.TrimSpace(consolidated.String())
 	s.logger.DebugContext(ctx, "Consolidated memory",
 		slog.Int("old_len", len(existingMemory)),
-		slog.Int("new_len", len(result)))
+		slog.Int("new_len", len(consolidated)))
 
-	return result, nil
+	return consolidated, nil
 }
 
 func filterConversationMessages(messages []openai.ChatCompletionMessageParamUnion) []openai.ChatCompletionMessageParamUnion {
@@ -213,25 +245,8 @@ func filterConversationMessages(messages []openai.ChatCompletionMessageParamUnio
 	return filtered
 }
 
-func formatMessagesAsText(messages []openai.ChatCompletionMessageParamUnion) string {
-	var builder strings.Builder
-
-	for _, msg := range messages {
-		if msg.OfUser != nil {
-			content := msg.OfUser.Content
-			if content.OfString.Valid() {
-				builder.WriteString(fmt.Sprintf("User: %s\n", content.OfString.Value))
-			}
-		} else if msg.OfAssistant != nil {
-			content := msg.OfAssistant.Content
-			if content.OfString.Valid() {
-				builder.WriteString(fmt.Sprintf("Assistant: %s\n", content.OfString.Value))
-			}
-		}
-	}
-
-	return strings.TrimSpace(builder.String())
-}
+// formatMessagesAsText 已移至 parser.go，此处保留一个委托
+// 删除此注释后，直接使用 parser.go 中的实现
 
 // BuildSystemPrompt 构建包含记忆和时区的系统提示词
 func (s *MemoryService) BuildSystemPrompt(
@@ -240,7 +255,7 @@ func (s *MemoryService) BuildSystemPrompt(
 	characterID, userID uuid.UUID,
 	clientTimezone string,
 ) (string, error) {
-	memoryBank, err := s.memoryModel.GetMemory(ctx, memory.GetMemoryParams{
+	memoryBank, err := s.memoryModel.Get(ctx, memory.GetFilters{
 		CharacterID: characterID,
 		UserID:      userID,
 	})

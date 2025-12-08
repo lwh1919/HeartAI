@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"demo/internal/pipeline/interfaces"
-	"demo/pkg/storage"
 
 	"github.com/sashabaranov/go-openai"
 )
@@ -24,9 +23,6 @@ type QwenVLMClient struct {
 	apiKey     string
 	model      string
 	client     *openai.Client
-
-	// COS 客户端（用于上传图片，优先使用 URL 模式）
-	cosClient *storage.COSClient
 }
 
 const (
@@ -45,15 +41,8 @@ func NewQwenVLMClient(logger *slog.Logger) (*QwenVLMClient, error) {
 		return nil, fmt.Errorf("QWEN_VLM_API_URL, QWEN_API_KEY or QWEN_VLM_MODEL is empty")
 	}
 
-	// 创建 OpenAI 兼容客户端
 	config := openai.DefaultConfig(apiKey)
 	config.BaseURL = apiBaseURL
-
-	// 创建 COS 客户端（必须，用于上传图片获取 URL）
-	cosClient, err := storage.NewCOSClient(logger)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create COS client: %w", err)
-	}
 
 	logger.Info("Creating QwenVLMClient",
 		slog.String("api_base_url", apiBaseURL),
@@ -65,7 +54,6 @@ func NewQwenVLMClient(logger *slog.Logger) (*QwenVLMClient, error) {
 		model:      model,
 		logger:     logger,
 		client:     openai.NewClientWithConfig(config),
-		cosClient:  cosClient,
 	}, nil
 }
 
@@ -80,7 +68,7 @@ func (c *QwenVLMClient) Init(params interfaces.VLMClientParams) {
 		slog.String("prompt", c.prompt))
 }
 
-// AnalyzeImage 分析图像并返回描述（HTTP 请求，无状态，可复用客户端）
+// AnalyzeImage 分析图像并返回描述
 func (c *QwenVLMClient) AnalyzeImage(imageURL string) (interfaces.VLMResponse, error) {
 	ctx, cancel := context.WithTimeout(c.ctx, vlmRequestTimeout)
 	defer cancel()
@@ -92,7 +80,6 @@ func (c *QwenVLMClient) AnalyzeImage(imageURL string) (interfaces.VLMResponse, e
 		slog.String("image_url", imageURL),
 		slog.String("model", c.model))
 
-	// 2. 构造多模态消息
 	completion, err := c.client.CreateChatCompletion(ctx, openai.ChatCompletionRequest{
 		Model: c.model,
 		Messages: []openai.ChatCompletionMessage{
@@ -127,7 +114,6 @@ func (c *QwenVLMClient) AnalyzeImage(imageURL string) (interfaces.VLMResponse, e
 		return interfaces.VLMResponse{Error: err}, err
 	}
 
-	// 3. 提取描述
 	description := ""
 	if len(completion.Choices) > 0 {
 		description = completion.Choices[0].Message.Content

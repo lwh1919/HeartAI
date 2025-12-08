@@ -1,7 +1,6 @@
 package server
 
 import (
-	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
@@ -13,18 +12,8 @@ import (
 	demowebsocket "demo/internal/websocket"
 
 	"github.com/google/uuid"
-	"github.com/gorilla/websocket"
 	"github.com/labstack/echo/v4"
 )
-
-var upgrader = websocket.Upgrader{
-	ReadBufferSize:  4096,
-	WriteBufferSize: 4096,
-	CheckOrigin: func(r *http.Request) bool {
-		// TODO: 生产环境应该检查 Origin
-		return true
-	},
-}
 
 // wsMessage WebSocket 消息包装（用于 channel 传递）
 type wsMessage struct {
@@ -43,25 +32,19 @@ func (s *Server) handleHealth(c echo.Context) error {
 
 // handleWebSocket 处理 WebSocket 连接
 func (s *Server) handleWebSocket(c echo.Context) error {
-	// 1. 生成连接 ID
-	connID := fmt.Sprintf("conn_%d", time.Now().UnixNano())
+	// 1. 创建 Connection 对象（Layer 1）
+	conn := demowebsocket.NewConnection(s.logger)
 
-	s.logger.Info("New WebSocket connection request",
-		slog.String("conn_id", connID))
-
-	// 2. 升级为 WebSocket 连接
-	ws, err := upgrader.Upgrade(c.Response(), c.Request(), nil)
-	if err != nil {
+	// 2. 升级为 WebSocket 连接（自动启动心跳）
+	if err := conn.UpgradeWebSocket(c); err != nil {
 		s.logger.Error("Failed to upgrade to WebSocket",
 			slog.String("error", err.Error()))
 		return err
 	}
 
-	// 3. 创建 Connection 对象（Layer 1）
-	conn := demowebsocket.NewConnection(ws, connID, s.logger)
-
-	// 启动心跳
-	conn.StartHeartbeat()
+	connID := conn.GetID()
+	s.logger.Info("WebSocket connection established",
+		slog.String("conn_id", connID))
 
 	// 4. 创建 ConnectionContext（Layer 2）
 	connCtx := common.NewConnectionContext(
@@ -72,9 +55,9 @@ func (s *Server) handleWebSocket(c echo.Context) error {
 
 	// 5. 创建 ConnectionHandler（Layer 3）
 	handler := connection.NewConnectionHandler(connection.NewConnectionHandlerParams{
-		Logger:         s.logger,
-		CharacterModel: s.characterModel,
-		MemoryService:  s.memoryService,
+		Logger:           s.logger,
+		CharacterService: s.deps.CharacterService,
+		MemoryService:    s.deps.MemoryService,
 	})
 	// 设置用户 ID (如果需要用户认证，可以从请求中提取)
 	handler.SetUserID(uuid.Nil) // 暂时使用 Nil，后续可以从 JWT 提取
@@ -110,14 +93,6 @@ func (s *Server) handleWebSocket(c echo.Context) error {
 
 	// WebSocket 读取 goroutine
 	go func() {
-		defer func() {
-			if r := recover(); r != nil {
-				s.logger.Error("WebSocket reader goroutine panicked",
-					slog.String("conn_id", connID),
-					slog.Any("panic", r))
-			}
-		}()
-
 		for {
 			// 读取 Protobuf 消息
 			msg, err := conn.ReadProtoMessage()
@@ -178,9 +153,9 @@ func (s *Server) handleWebSocket(c echo.Context) error {
 				// 继续到下一次循环，由 ReportClose 处理清理
 
 			} else {
-				// 处理消息
-				if err := messageProcessor.HandleMessage(connCtx, wsMsg.Message); err != nil {
-					s.logger.Error("Failed to handle message",
+				// 路由消息到对应的处理器
+				if err := messageProcessor.RouteMessage(connCtx, wsMsg.Message); err != nil {
+					s.logger.Error("Failed to route message",
 						slog.String("conn_id", connID),
 						slog.String("type", wsMsg.Message.Type.String()),
 						slog.String("error", err.Error()))

@@ -7,7 +7,15 @@ import (
 
 	"demo/internal/pipeline"
 	"demo/internal/realtime/common"
+
+	"github.com/openai/openai-go"
 )
+
+// ========================================
+// Pipeline 生命周期管理
+// 负责 Pipeline 的初始化、清理和启动
+// 参考 backend-ng/internal/realtime/servers/pipeline/request.go
+// ========================================
 
 // pipelineInit 初始化 Pipeline（创建 Request Context 和 Pipeline 实例）
 // 生命周期：单个 reqId 开始
@@ -77,4 +85,38 @@ func (p *PipelineMessageProcessor) pipelineCleanup(ctx *common.ConnectionContext
 	p.currentReqID = ""
 
 	p.logger.InfoContext(ctx.Context(), "Pipeline cleaned up")
+}
+
+// pipelineStartAudio 启动音频处理 Pipeline
+// 生命周期：每个音频请求调用一次
+// 线程安全：读取共享字段使用 RLock
+func (p *PipelineMessageProcessor) pipelineStartAudio(ctx *common.ConnectionContext, audioURL string, imageURL string) {
+	p.mu.RLock()
+	pipelineInstance := p.currentPipeline
+	responseCh := p.pipelineResponseCh
+	p.mu.RUnlock()
+
+	if pipelineInstance == nil || responseCh == nil {
+		p.logger.ErrorContext(ctx.Context(), "Pipeline not initialized")
+		return
+	}
+
+	pipelineInstance.StartWithAudio(audioURL, imageURL, responseCh)
+}
+
+// pipelineStartText 启动文本处理 Pipeline
+// 生命周期：每个文本请求调用一次
+// 线程安全：读取共享字段使用 RLock
+func (p *PipelineMessageProcessor) pipelineStartText(ctx *common.ConnectionContext, message openai.ChatCompletionMessageParamUnion, imageURL string) {
+	p.mu.RLock()
+	pipelineInstance := p.currentPipeline
+	responseCh := p.pipelineResponseCh
+	p.mu.RUnlock()
+
+	if pipelineInstance == nil || responseCh == nil {
+		p.logger.ErrorContext(ctx.Context(), "Pipeline not initialized")
+		return
+	}
+
+	pipelineInstance.StartWithText(message, imageURL, responseCh)
 }

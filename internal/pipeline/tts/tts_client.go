@@ -12,7 +12,7 @@ import (
 	"github.com/gorilla/websocket"
 )
 
-// TTSClient TTS 客户端（完全模仿 backend-ng）
+// TTSClient TTS 客户
 type TTSClient struct {
 	ctx          context.Context
 	reqID        string
@@ -59,7 +59,7 @@ func (c *TTSClient) Connect(responseChan chan interfaces.TTSResponse, ready chan
 
 	dialURL, dialHeader := c.client.GetDialInfo()
 
-	// 使用局部变量建立连接，避免被其他 Connect 干扰
+	// 使用局部变量建立连接，避免被其他 Connect 干扰（binggo）
 	conn, response, connErr := websocket.DefaultDialer.DialContext(c.ctx, dialURL, dialHeader)
 	if connErr != nil {
 		c.logger.ErrorContext(
