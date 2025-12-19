@@ -72,14 +72,6 @@ func (_u *MemoryBankUpdate) SetCharacterID(id uuid.UUID) *MemoryBankUpdate {
 	return _u
 }
 
-// SetNillableCharacterID sets the "character" edge to the Character entity by ID if the given value is not nil.
-func (_u *MemoryBankUpdate) SetNillableCharacterID(id *uuid.UUID) *MemoryBankUpdate {
-	if id != nil {
-		_u = _u.SetCharacterID(*id)
-	}
-	return _u
-}
-
 // SetCharacter sets the "character" edge to the Character entity.
 func (_u *MemoryBankUpdate) SetCharacter(v *Character) *MemoryBankUpdate {
 	return _u.SetCharacterID(v.ID)
@@ -88,14 +80,6 @@ func (_u *MemoryBankUpdate) SetCharacter(v *Character) *MemoryBankUpdate {
 // SetUserID sets the "user" edge to the User entity by ID.
 func (_u *MemoryBankUpdate) SetUserID(id uuid.UUID) *MemoryBankUpdate {
 	_u.mutation.SetUserID(id)
-	return _u
-}
-
-// SetNillableUserID sets the "user" edge to the User entity by ID if the given value is not nil.
-func (_u *MemoryBankUpdate) SetNillableUserID(id *uuid.UUID) *MemoryBankUpdate {
-	if id != nil {
-		_u = _u.SetUserID(*id)
-	}
 	return _u
 }
 
@@ -157,7 +141,21 @@ func (_u *MemoryBankUpdate) defaults() {
 	}
 }
 
+// check runs all checks and user-defined validators on the builder.
+func (_u *MemoryBankUpdate) check() error {
+	if _u.mutation.CharacterCleared() && len(_u.mutation.CharacterIDs()) > 0 {
+		return errors.New(`ent: clearing a required unique edge "MemoryBank.character"`)
+	}
+	if _u.mutation.UserCleared() && len(_u.mutation.UserIDs()) > 0 {
+		return errors.New(`ent: clearing a required unique edge "MemoryBank.user"`)
+	}
+	return nil
+}
+
 func (_u *MemoryBankUpdate) sqlSave(ctx context.Context) (_node int, err error) {
+	if err := _u.check(); err != nil {
+		return _node, err
+	}
 	_spec := sqlgraph.NewUpdateSpec(memorybank.Table, memorybank.Columns, sqlgraph.NewFieldSpec(memorybank.FieldID, field.TypeUUID))
 	if ps := _u.mutation.predicates; len(ps) > 0 {
 		_spec.Predicate = func(selector *sql.Selector) {
@@ -299,14 +297,6 @@ func (_u *MemoryBankUpdateOne) SetCharacterID(id uuid.UUID) *MemoryBankUpdateOne
 	return _u
 }
 
-// SetNillableCharacterID sets the "character" edge to the Character entity by ID if the given value is not nil.
-func (_u *MemoryBankUpdateOne) SetNillableCharacterID(id *uuid.UUID) *MemoryBankUpdateOne {
-	if id != nil {
-		_u = _u.SetCharacterID(*id)
-	}
-	return _u
-}
-
 // SetCharacter sets the "character" edge to the Character entity.
 func (_u *MemoryBankUpdateOne) SetCharacter(v *Character) *MemoryBankUpdateOne {
 	return _u.SetCharacterID(v.ID)
@@ -315,14 +305,6 @@ func (_u *MemoryBankUpdateOne) SetCharacter(v *Character) *MemoryBankUpdateOne {
 // SetUserID sets the "user" edge to the User entity by ID.
 func (_u *MemoryBankUpdateOne) SetUserID(id uuid.UUID) *MemoryBankUpdateOne {
 	_u.mutation.SetUserID(id)
-	return _u
-}
-
-// SetNillableUserID sets the "user" edge to the User entity by ID if the given value is not nil.
-func (_u *MemoryBankUpdateOne) SetNillableUserID(id *uuid.UUID) *MemoryBankUpdateOne {
-	if id != nil {
-		_u = _u.SetUserID(*id)
-	}
 	return _u
 }
 
@@ -397,7 +379,21 @@ func (_u *MemoryBankUpdateOne) defaults() {
 	}
 }
 
+// check runs all checks and user-defined validators on the builder.
+func (_u *MemoryBankUpdateOne) check() error {
+	if _u.mutation.CharacterCleared() && len(_u.mutation.CharacterIDs()) > 0 {
+		return errors.New(`ent: clearing a required unique edge "MemoryBank.character"`)
+	}
+	if _u.mutation.UserCleared() && len(_u.mutation.UserIDs()) > 0 {
+		return errors.New(`ent: clearing a required unique edge "MemoryBank.user"`)
+	}
+	return nil
+}
+
 func (_u *MemoryBankUpdateOne) sqlSave(ctx context.Context) (_node *MemoryBank, err error) {
+	if err := _u.check(); err != nil {
+		return _node, err
+	}
 	_spec := sqlgraph.NewUpdateSpec(memorybank.Table, memorybank.Columns, sqlgraph.NewFieldSpec(memorybank.FieldID, field.TypeUUID))
 	id, ok := _u.mutation.ID()
 	if !ok {

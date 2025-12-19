@@ -23,6 +23,8 @@ const (
 	FieldName = "name"
 	// EdgeMemoryBanks holds the string denoting the memory_banks edge name in mutations.
 	EdgeMemoryBanks = "memory_banks"
+	// EdgeCharacters holds the string denoting the characters edge name in mutations.
+	EdgeCharacters = "characters"
 	// Table holds the table name of the user in the database.
 	Table = "users"
 	// MemoryBanksTable is the table that holds the memory_banks relation/edge.
@@ -32,6 +34,13 @@ const (
 	MemoryBanksInverseTable = "memory_banks"
 	// MemoryBanksColumn is the table column denoting the memory_banks relation/edge.
 	MemoryBanksColumn = "user"
+	// CharactersTable is the table that holds the characters relation/edge.
+	CharactersTable = "characters"
+	// CharactersInverseTable is the table name for the Character entity.
+	// It exists in this package in order to avoid circular dependency with the "character" package.
+	CharactersInverseTable = "characters"
+	// CharactersColumn is the table column denoting the characters relation/edge.
+	CharactersColumn = "created_by"
 )
 
 // Columns holds all SQL columns for user fields.
@@ -101,10 +110,31 @@ func ByMemoryBanks(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
 		sqlgraph.OrderByNeighborTerms(s, newMemoryBanksStep(), append([]sql.OrderTerm{term}, terms...)...)
 	}
 }
+
+// ByCharactersCount orders the results by characters count.
+func ByCharactersCount(opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborsCount(s, newCharactersStep(), opts...)
+	}
+}
+
+// ByCharacters orders the results by characters terms.
+func ByCharacters(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newCharactersStep(), append([]sql.OrderTerm{term}, terms...)...)
+	}
+}
 func newMemoryBanksStep() *sqlgraph.Step {
 	return sqlgraph.NewStep(
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(MemoryBanksInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.O2M, false, MemoryBanksTable, MemoryBanksColumn),
+	)
+}
+func newCharactersStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(CharactersInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2M, false, CharactersTable, CharactersColumn),
 	)
 }

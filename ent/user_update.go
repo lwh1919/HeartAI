@@ -4,6 +4,7 @@ package ent
 
 import (
 	"context"
+	"demo/ent/character"
 	"demo/ent/internal"
 	"demo/ent/memorybank"
 	"demo/ent/predicate"
@@ -66,6 +67,21 @@ func (_u *UserUpdate) AddMemoryBanks(v ...*MemoryBank) *UserUpdate {
 	return _u.AddMemoryBankIDs(ids...)
 }
 
+// AddCharacterIDs adds the "characters" edge to the Character entity by IDs.
+func (_u *UserUpdate) AddCharacterIDs(ids ...uuid.UUID) *UserUpdate {
+	_u.mutation.AddCharacterIDs(ids...)
+	return _u
+}
+
+// AddCharacters adds the "characters" edges to the Character entity.
+func (_u *UserUpdate) AddCharacters(v ...*Character) *UserUpdate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddCharacterIDs(ids...)
+}
+
 // Mutation returns the UserMutation object of the builder.
 func (_u *UserUpdate) Mutation() *UserMutation {
 	return _u.mutation
@@ -90,6 +106,27 @@ func (_u *UserUpdate) RemoveMemoryBanks(v ...*MemoryBank) *UserUpdate {
 		ids[i] = v[i].ID
 	}
 	return _u.RemoveMemoryBankIDs(ids...)
+}
+
+// ClearCharacters clears all "characters" edges to the Character entity.
+func (_u *UserUpdate) ClearCharacters() *UserUpdate {
+	_u.mutation.ClearCharacters()
+	return _u
+}
+
+// RemoveCharacterIDs removes the "characters" edge to Character entities by IDs.
+func (_u *UserUpdate) RemoveCharacterIDs(ids ...uuid.UUID) *UserUpdate {
+	_u.mutation.RemoveCharacterIDs(ids...)
+	return _u
+}
+
+// RemoveCharacters removes "characters" edges to Character entities.
+func (_u *UserUpdate) RemoveCharacters(v ...*Character) *UserUpdate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveCharacterIDs(ids...)
 }
 
 // Save executes the query and returns the number of nodes affected by the update operation.
@@ -204,6 +241,54 @@ func (_u *UserUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 		}
 		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
+	if _u.mutation.CharactersCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.CharactersTable,
+			Columns: []string{user.CharactersColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(character.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.Character
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedCharactersIDs(); len(nodes) > 0 && !_u.mutation.CharactersCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.CharactersTable,
+			Columns: []string{user.CharactersColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(character.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.Character
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.CharactersIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.CharactersTable,
+			Columns: []string{user.CharactersColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(character.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.Character
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
 	_spec.Node.Schema = _u.schemaConfig.User
 	ctx = internal.NewSchemaConfigContext(ctx, _u.schemaConfig)
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
@@ -261,6 +346,21 @@ func (_u *UserUpdateOne) AddMemoryBanks(v ...*MemoryBank) *UserUpdateOne {
 	return _u.AddMemoryBankIDs(ids...)
 }
 
+// AddCharacterIDs adds the "characters" edge to the Character entity by IDs.
+func (_u *UserUpdateOne) AddCharacterIDs(ids ...uuid.UUID) *UserUpdateOne {
+	_u.mutation.AddCharacterIDs(ids...)
+	return _u
+}
+
+// AddCharacters adds the "characters" edges to the Character entity.
+func (_u *UserUpdateOne) AddCharacters(v ...*Character) *UserUpdateOne {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddCharacterIDs(ids...)
+}
+
 // Mutation returns the UserMutation object of the builder.
 func (_u *UserUpdateOne) Mutation() *UserMutation {
 	return _u.mutation
@@ -285,6 +385,27 @@ func (_u *UserUpdateOne) RemoveMemoryBanks(v ...*MemoryBank) *UserUpdateOne {
 		ids[i] = v[i].ID
 	}
 	return _u.RemoveMemoryBankIDs(ids...)
+}
+
+// ClearCharacters clears all "characters" edges to the Character entity.
+func (_u *UserUpdateOne) ClearCharacters() *UserUpdateOne {
+	_u.mutation.ClearCharacters()
+	return _u
+}
+
+// RemoveCharacterIDs removes the "characters" edge to Character entities by IDs.
+func (_u *UserUpdateOne) RemoveCharacterIDs(ids ...uuid.UUID) *UserUpdateOne {
+	_u.mutation.RemoveCharacterIDs(ids...)
+	return _u
+}
+
+// RemoveCharacters removes "characters" edges to Character entities.
+func (_u *UserUpdateOne) RemoveCharacters(v ...*Character) *UserUpdateOne {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveCharacterIDs(ids...)
 }
 
 // Where appends a list predicates to the UserUpdate builder.
@@ -424,6 +545,54 @@ func (_u *UserUpdateOne) sqlSave(ctx context.Context) (_node *User, err error) {
 			},
 		}
 		edge.Schema = _u.schemaConfig.MemoryBank
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.CharactersCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.CharactersTable,
+			Columns: []string{user.CharactersColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(character.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.Character
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedCharactersIDs(); len(nodes) > 0 && !_u.mutation.CharactersCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.CharactersTable,
+			Columns: []string{user.CharactersColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(character.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.Character
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.CharactersIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.CharactersTable,
+			Columns: []string{user.CharactersColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(character.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.Character
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}

@@ -42,7 +42,7 @@ func NewLLMSummarizer(llmClient interfaces.LLMClient, logger *slog.Logger) *LLMS
 	}
 }
 
-// Summarize 生成摘要
+// Summarize 生成摘要（同步等待完成）
 // 参考 backend-ng/internal/grpc/services/realtime/memory/summarize.go:OpenAISummarizer.Summarize
 func (s *LLMSummarizer) Summarize(ctx context.Context, prompt string) (string, error) {
 	s.logger.DebugContext(ctx, "Starting summarization",
@@ -51,10 +51,11 @@ func (s *LLMSummarizer) Summarize(ctx context.Context, prompt string) (string, e
 	// 创建响应通道
 	responseChan := make(chan interfaces.LLMResponse, 10)
 
-	// 启动 LLM 调用
-	go s.llmClient.SendMessage(openai.UserMessage(prompt), responseChan)
+	// 启动 LLM 调用（在 goroutine 中）
+	// 注意：SendMessage 会在完成时关闭 channel
+	s.llmClient.SendMessage(openai.UserMessage(prompt), responseChan)
 
-	// 收集流式响应
+	// 同步收集流式响应（阻塞直到 channel 关闭）
 	var summary strings.Builder
 	for resp := range responseChan {
 		if resp.Error != nil {

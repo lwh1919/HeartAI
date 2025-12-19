@@ -57,6 +57,8 @@ type CharacterMutation struct {
 	memory_banks        map[uuid.UUID]struct{}
 	removedmemory_banks map[uuid.UUID]struct{}
 	clearedmemory_banks bool
+	creator             *uuid.UUID
+	clearedcreator      bool
 	done                bool
 	oldValue            func(context.Context) (*Character, error)
 	predicates          []predicate.Character
@@ -604,6 +606,42 @@ func (m *CharacterMutation) ResetEye() {
 	delete(m.clearedFields, character.FieldEye)
 }
 
+// SetCreatedBy sets the "created_by" field.
+func (m *CharacterMutation) SetCreatedBy(u uuid.UUID) {
+	m.creator = &u
+}
+
+// CreatedBy returns the value of the "created_by" field in the mutation.
+func (m *CharacterMutation) CreatedBy() (r uuid.UUID, exists bool) {
+	v := m.creator
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedBy returns the old "created_by" field's value of the Character entity.
+// If the Character object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *CharacterMutation) OldCreatedBy(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedBy is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedBy requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedBy: %w", err)
+	}
+	return oldValue.CreatedBy, nil
+}
+
+// ResetCreatedBy resets all changes to the "created_by" field.
+func (m *CharacterMutation) ResetCreatedBy() {
+	m.creator = nil
+}
+
 // SetDeletedAt sets the "deleted_at" field.
 func (m *CharacterMutation) SetDeletedAt(t time.Time) {
 	m.deleted_at = &t
@@ -707,6 +745,46 @@ func (m *CharacterMutation) ResetMemoryBanks() {
 	m.removedmemory_banks = nil
 }
 
+// SetCreatorID sets the "creator" edge to the User entity by id.
+func (m *CharacterMutation) SetCreatorID(id uuid.UUID) {
+	m.creator = &id
+}
+
+// ClearCreator clears the "creator" edge to the User entity.
+func (m *CharacterMutation) ClearCreator() {
+	m.clearedcreator = true
+	m.clearedFields[character.FieldCreatedBy] = struct{}{}
+}
+
+// CreatorCleared reports if the "creator" edge to the User entity was cleared.
+func (m *CharacterMutation) CreatorCleared() bool {
+	return m.clearedcreator
+}
+
+// CreatorID returns the "creator" edge ID in the mutation.
+func (m *CharacterMutation) CreatorID() (id uuid.UUID, exists bool) {
+	if m.creator != nil {
+		return *m.creator, true
+	}
+	return
+}
+
+// CreatorIDs returns the "creator" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// CreatorID instead. It exists only for internal usage by the builders.
+func (m *CharacterMutation) CreatorIDs() (ids []uuid.UUID) {
+	if id := m.creator; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetCreator resets all changes to the "creator" edge.
+func (m *CharacterMutation) ResetCreator() {
+	m.creator = nil
+	m.clearedcreator = false
+}
+
 // Where appends a list predicates to the CharacterMutation builder.
 func (m *CharacterMutation) Where(ps ...predicate.Character) {
 	m.predicates = append(m.predicates, ps...)
@@ -741,7 +819,7 @@ func (m *CharacterMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *CharacterMutation) Fields() []string {
-	fields := make([]string, 0, 12)
+	fields := make([]string, 0, 13)
 	if m.created_at != nil {
 		fields = append(fields, character.FieldCreatedAt)
 	}
@@ -774,6 +852,9 @@ func (m *CharacterMutation) Fields() []string {
 	}
 	if m.eye != nil {
 		fields = append(fields, character.FieldEye)
+	}
+	if m.creator != nil {
+		fields = append(fields, character.FieldCreatedBy)
 	}
 	if m.deleted_at != nil {
 		fields = append(fields, character.FieldDeletedAt)
@@ -808,6 +889,8 @@ func (m *CharacterMutation) Field(name string) (ent.Value, bool) {
 		return m.Ear()
 	case character.FieldEye:
 		return m.Eye()
+	case character.FieldCreatedBy:
+		return m.CreatedBy()
 	case character.FieldDeletedAt:
 		return m.DeletedAt()
 	}
@@ -841,6 +924,8 @@ func (m *CharacterMutation) OldField(ctx context.Context, name string) (ent.Valu
 		return m.OldEar(ctx)
 	case character.FieldEye:
 		return m.OldEye(ctx)
+	case character.FieldCreatedBy:
+		return m.OldCreatedBy(ctx)
 	case character.FieldDeletedAt:
 		return m.OldDeletedAt(ctx)
 	}
@@ -928,6 +1013,13 @@ func (m *CharacterMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetEye(v)
+		return nil
+	case character.FieldCreatedBy:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedBy(v)
 		return nil
 	case character.FieldDeletedAt:
 		v, ok := value.(time.Time)
@@ -1039,6 +1131,9 @@ func (m *CharacterMutation) ResetField(name string) error {
 	case character.FieldEye:
 		m.ResetEye()
 		return nil
+	case character.FieldCreatedBy:
+		m.ResetCreatedBy()
+		return nil
 	case character.FieldDeletedAt:
 		m.ResetDeletedAt()
 		return nil
@@ -1048,9 +1143,12 @@ func (m *CharacterMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *CharacterMutation) AddedEdges() []string {
-	edges := make([]string, 0, 1)
+	edges := make([]string, 0, 2)
 	if m.memory_banks != nil {
 		edges = append(edges, character.EdgeMemoryBanks)
+	}
+	if m.creator != nil {
+		edges = append(edges, character.EdgeCreator)
 	}
 	return edges
 }
@@ -1065,13 +1163,17 @@ func (m *CharacterMutation) AddedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case character.EdgeCreator:
+		if id := m.creator; id != nil {
+			return []ent.Value{*id}
+		}
 	}
 	return nil
 }
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *CharacterMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 1)
+	edges := make([]string, 0, 2)
 	if m.removedmemory_banks != nil {
 		edges = append(edges, character.EdgeMemoryBanks)
 	}
@@ -1094,9 +1196,12 @@ func (m *CharacterMutation) RemovedIDs(name string) []ent.Value {
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *CharacterMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 1)
+	edges := make([]string, 0, 2)
 	if m.clearedmemory_banks {
 		edges = append(edges, character.EdgeMemoryBanks)
+	}
+	if m.clearedcreator {
+		edges = append(edges, character.EdgeCreator)
 	}
 	return edges
 }
@@ -1107,6 +1212,8 @@ func (m *CharacterMutation) EdgeCleared(name string) bool {
 	switch name {
 	case character.EdgeMemoryBanks:
 		return m.clearedmemory_banks
+	case character.EdgeCreator:
+		return m.clearedcreator
 	}
 	return false
 }
@@ -1115,6 +1222,9 @@ func (m *CharacterMutation) EdgeCleared(name string) bool {
 // if that edge is not defined in the schema.
 func (m *CharacterMutation) ClearEdge(name string) error {
 	switch name {
+	case character.EdgeCreator:
+		m.ClearCreator()
+		return nil
 	}
 	return fmt.Errorf("unknown Character unique edge %s", name)
 }
@@ -1125,6 +1235,9 @@ func (m *CharacterMutation) ResetEdge(name string) error {
 	switch name {
 	case character.EdgeMemoryBanks:
 		m.ResetMemoryBanks()
+		return nil
+	case character.EdgeCreator:
+		m.ResetCreator()
 		return nil
 	}
 	return fmt.Errorf("unknown Character edge %s", name)
@@ -2387,6 +2500,9 @@ type UserMutation struct {
 	memory_banks        map[uuid.UUID]struct{}
 	removedmemory_banks map[uuid.UUID]struct{}
 	clearedmemory_banks bool
+	characters          map[uuid.UUID]struct{}
+	removedcharacters   map[uuid.UUID]struct{}
+	clearedcharacters   bool
 	done                bool
 	oldValue            func(context.Context) (*User, error)
 	predicates          []predicate.User
@@ -2658,6 +2774,60 @@ func (m *UserMutation) ResetMemoryBanks() {
 	m.removedmemory_banks = nil
 }
 
+// AddCharacterIDs adds the "characters" edge to the Character entity by ids.
+func (m *UserMutation) AddCharacterIDs(ids ...uuid.UUID) {
+	if m.characters == nil {
+		m.characters = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		m.characters[ids[i]] = struct{}{}
+	}
+}
+
+// ClearCharacters clears the "characters" edge to the Character entity.
+func (m *UserMutation) ClearCharacters() {
+	m.clearedcharacters = true
+}
+
+// CharactersCleared reports if the "characters" edge to the Character entity was cleared.
+func (m *UserMutation) CharactersCleared() bool {
+	return m.clearedcharacters
+}
+
+// RemoveCharacterIDs removes the "characters" edge to the Character entity by IDs.
+func (m *UserMutation) RemoveCharacterIDs(ids ...uuid.UUID) {
+	if m.removedcharacters == nil {
+		m.removedcharacters = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		delete(m.characters, ids[i])
+		m.removedcharacters[ids[i]] = struct{}{}
+	}
+}
+
+// RemovedCharacters returns the removed IDs of the "characters" edge to the Character entity.
+func (m *UserMutation) RemovedCharactersIDs() (ids []uuid.UUID) {
+	for id := range m.removedcharacters {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// CharactersIDs returns the "characters" edge IDs in the mutation.
+func (m *UserMutation) CharactersIDs() (ids []uuid.UUID) {
+	for id := range m.characters {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ResetCharacters resets all changes to the "characters" edge.
+func (m *UserMutation) ResetCharacters() {
+	m.characters = nil
+	m.clearedcharacters = false
+	m.removedcharacters = nil
+}
+
 // Where appends a list predicates to the UserMutation builder.
 func (m *UserMutation) Where(ps ...predicate.User) {
 	m.predicates = append(m.predicates, ps...)
@@ -2825,9 +2995,12 @@ func (m *UserMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *UserMutation) AddedEdges() []string {
-	edges := make([]string, 0, 1)
+	edges := make([]string, 0, 2)
 	if m.memory_banks != nil {
 		edges = append(edges, user.EdgeMemoryBanks)
+	}
+	if m.characters != nil {
+		edges = append(edges, user.EdgeCharacters)
 	}
 	return edges
 }
@@ -2842,15 +3015,24 @@ func (m *UserMutation) AddedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case user.EdgeCharacters:
+		ids := make([]ent.Value, 0, len(m.characters))
+		for id := range m.characters {
+			ids = append(ids, id)
+		}
+		return ids
 	}
 	return nil
 }
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *UserMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 1)
+	edges := make([]string, 0, 2)
 	if m.removedmemory_banks != nil {
 		edges = append(edges, user.EdgeMemoryBanks)
+	}
+	if m.removedcharacters != nil {
+		edges = append(edges, user.EdgeCharacters)
 	}
 	return edges
 }
@@ -2865,15 +3047,24 @@ func (m *UserMutation) RemovedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case user.EdgeCharacters:
+		ids := make([]ent.Value, 0, len(m.removedcharacters))
+		for id := range m.removedcharacters {
+			ids = append(ids, id)
+		}
+		return ids
 	}
 	return nil
 }
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *UserMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 1)
+	edges := make([]string, 0, 2)
 	if m.clearedmemory_banks {
 		edges = append(edges, user.EdgeMemoryBanks)
+	}
+	if m.clearedcharacters {
+		edges = append(edges, user.EdgeCharacters)
 	}
 	return edges
 }
@@ -2884,6 +3075,8 @@ func (m *UserMutation) EdgeCleared(name string) bool {
 	switch name {
 	case user.EdgeMemoryBanks:
 		return m.clearedmemory_banks
+	case user.EdgeCharacters:
+		return m.clearedcharacters
 	}
 	return false
 }
@@ -2902,6 +3095,9 @@ func (m *UserMutation) ResetEdge(name string) error {
 	switch name {
 	case user.EdgeMemoryBanks:
 		m.ResetMemoryBanks()
+		return nil
+	case user.EdgeCharacters:
+		m.ResetCharacters()
 		return nil
 	}
 	return fmt.Errorf("unknown User edge %s", name)

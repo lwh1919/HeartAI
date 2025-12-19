@@ -6,6 +6,7 @@ import (
 	"context"
 	"demo/ent/character"
 	"demo/ent/memorybank"
+	"demo/ent/user"
 	"errors"
 	"fmt"
 	"time"
@@ -131,6 +132,12 @@ func (_c *CharacterCreate) SetEye(v map[string]interface{}) *CharacterCreate {
 	return _c
 }
 
+// SetCreatedBy sets the "created_by" field.
+func (_c *CharacterCreate) SetCreatedBy(v uuid.UUID) *CharacterCreate {
+	_c.mutation.SetCreatedBy(v)
+	return _c
+}
+
 // SetDeletedAt sets the "deleted_at" field.
 func (_c *CharacterCreate) SetDeletedAt(v time.Time) *CharacterCreate {
 	_c.mutation.SetDeletedAt(v)
@@ -172,6 +179,17 @@ func (_c *CharacterCreate) AddMemoryBanks(v ...*MemoryBank) *CharacterCreate {
 		ids[i] = v[i].ID
 	}
 	return _c.AddMemoryBankIDs(ids...)
+}
+
+// SetCreatorID sets the "creator" edge to the User entity by ID.
+func (_c *CharacterCreate) SetCreatorID(id uuid.UUID) *CharacterCreate {
+	_c.mutation.SetCreatorID(id)
+	return _c
+}
+
+// SetCreator sets the "creator" edge to the User entity.
+func (_c *CharacterCreate) SetCreator(v *User) *CharacterCreate {
+	return _c.SetCreatorID(v.ID)
 }
 
 // Mutation returns the CharacterMutation object of the builder.
@@ -286,6 +304,12 @@ func (_c *CharacterCreate) check() error {
 	if _, ok := _c.mutation.Ear(); !ok {
 		return &ValidationError{Name: "ear", err: errors.New(`ent: missing required field "Character.ear"`)}
 	}
+	if _, ok := _c.mutation.CreatedBy(); !ok {
+		return &ValidationError{Name: "created_by", err: errors.New(`ent: missing required field "Character.created_by"`)}
+	}
+	if len(_c.mutation.CreatorIDs()) == 0 {
+		return &ValidationError{Name: "creator", err: errors.New(`ent: missing required edge "Character.creator"`)}
+	}
 	return nil
 }
 
@@ -386,6 +410,24 @@ func (_c *CharacterCreate) createSpec() (*Character, *sqlgraph.CreateSpec) {
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.CreatorIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   character.CreatorTable,
+			Columns: []string{character.CreatorColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(user.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _c.schemaConfig.Character
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_node.CreatedBy = nodes[0]
 		_spec.Edges = append(_spec.Edges, edge)
 	}
 	return _node, _spec
@@ -569,6 +611,18 @@ func (u *CharacterUpsert) UpdateEye() *CharacterUpsert {
 // ClearEye clears the value of the "eye" field.
 func (u *CharacterUpsert) ClearEye() *CharacterUpsert {
 	u.SetNull(character.FieldEye)
+	return u
+}
+
+// SetCreatedBy sets the "created_by" field.
+func (u *CharacterUpsert) SetCreatedBy(v uuid.UUID) *CharacterUpsert {
+	u.Set(character.FieldCreatedBy, v)
+	return u
+}
+
+// UpdateCreatedBy sets the "created_by" field to the value that was provided on create.
+func (u *CharacterUpsert) UpdateCreatedBy() *CharacterUpsert {
+	u.SetExcluded(character.FieldCreatedBy)
 	return u
 }
 
@@ -792,6 +846,20 @@ func (u *CharacterUpsertOne) UpdateEye() *CharacterUpsertOne {
 func (u *CharacterUpsertOne) ClearEye() *CharacterUpsertOne {
 	return u.Update(func(s *CharacterUpsert) {
 		s.ClearEye()
+	})
+}
+
+// SetCreatedBy sets the "created_by" field.
+func (u *CharacterUpsertOne) SetCreatedBy(v uuid.UUID) *CharacterUpsertOne {
+	return u.Update(func(s *CharacterUpsert) {
+		s.SetCreatedBy(v)
+	})
+}
+
+// UpdateCreatedBy sets the "created_by" field to the value that was provided on create.
+func (u *CharacterUpsertOne) UpdateCreatedBy() *CharacterUpsertOne {
+	return u.Update(func(s *CharacterUpsert) {
+		s.UpdateCreatedBy()
 	})
 }
 
@@ -1185,6 +1253,20 @@ func (u *CharacterUpsertBulk) UpdateEye() *CharacterUpsertBulk {
 func (u *CharacterUpsertBulk) ClearEye() *CharacterUpsertBulk {
 	return u.Update(func(s *CharacterUpsert) {
 		s.ClearEye()
+	})
+}
+
+// SetCreatedBy sets the "created_by" field.
+func (u *CharacterUpsertBulk) SetCreatedBy(v uuid.UUID) *CharacterUpsertBulk {
+	return u.Update(func(s *CharacterUpsert) {
+		s.SetCreatedBy(v)
+	})
+}
+
+// UpdateCreatedBy sets the "created_by" field to the value that was provided on create.
+func (u *CharacterUpsertBulk) UpdateCreatedBy() *CharacterUpsertBulk {
+	return u.Update(func(s *CharacterUpsert) {
+		s.UpdateCreatedBy()
 	})
 }
 

@@ -187,6 +187,18 @@ func (m *MemoryModel) Upsert(ctx context.Context, params UpsertParams) error {
 		Exec(ctx)
 }
 
+// ========== 便捷查询方法 ==========
+
+// ListByCharacter 获取某个角色的所有记忆（包含用户信息）
+func (m *MemoryModel) ListByCharacter(ctx context.Context, characterID uuid.UUID) ([]*ent.MemoryBank, error) {
+	return m.client.MemoryBank.Query().
+		Where(memorybank.HasCharacterWith(character.IDEQ(characterID))).
+		WithCharacter().
+		WithUser().
+		Order(memorybank.ByUpdatedAt()).
+		All(ctx)
+}
+
 // ========== Delete ==========
 
 // Delete 硬删除记忆（MemoryBank schema 没有 deleted_at 字段）

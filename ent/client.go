@@ -361,6 +361,25 @@ func (c *CharacterClient) QueryMemoryBanks(_m *Character) *MemoryBankQuery {
 	return query
 }
 
+// QueryCreator queries the creator edge of a Character.
+func (c *CharacterClient) QueryCreator(_m *Character) *UserQuery {
+	query := (&UserClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(character.Table, character.FieldID, id),
+			sqlgraph.To(user.Table, user.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, character.CreatorTable, character.CreatorColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.User
+		step.Edge.Schema = schemaConfig.Character
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
 // Hooks returns the client hooks.
 func (c *CharacterClient) Hooks() []Hook {
 	return c.hooks.Character
@@ -811,6 +830,25 @@ func (c *UserClient) QueryMemoryBanks(_m *User) *MemoryBankQuery {
 		schemaConfig := _m.schemaConfig
 		step.To.Schema = schemaConfig.MemoryBank
 		step.Edge.Schema = schemaConfig.MemoryBank
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryCharacters queries the characters edge of a User.
+func (c *UserClient) QueryCharacters(_m *User) *CharacterQuery {
+	query := (&CharacterClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(user.Table, user.FieldID, id),
+			sqlgraph.To(character.Table, character.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, user.CharactersTable, user.CharactersColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Character
+		step.Edge.Schema = schemaConfig.Character
 		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
 		return fromV, nil
 	}

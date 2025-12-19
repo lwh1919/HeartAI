@@ -33,5 +33,7 @@ func (User) Mixin() []ent.Mixin {
 func (User) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("memory_banks", MemoryBank.Type).StorageKey(edge.Column("user")),
+		// 用户创建的角色
+		edge.To("characters", Character.Type),
 	}
 }

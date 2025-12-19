@@ -102,14 +102,6 @@ func (_c *MemoryBankCreate) SetCharacterID(id uuid.UUID) *MemoryBankCreate {
 	return _c
 }
 
-// SetNillableCharacterID sets the "character" edge to the Character entity by ID if the given value is not nil.
-func (_c *MemoryBankCreate) SetNillableCharacterID(id *uuid.UUID) *MemoryBankCreate {
-	if id != nil {
-		_c = _c.SetCharacterID(*id)
-	}
-	return _c
-}
-
 // SetCharacter sets the "character" edge to the Character entity.
 func (_c *MemoryBankCreate) SetCharacter(v *Character) *MemoryBankCreate {
 	return _c.SetCharacterID(v.ID)
@@ -118,14 +110,6 @@ func (_c *MemoryBankCreate) SetCharacter(v *Character) *MemoryBankCreate {
 // SetUserID sets the "user" edge to the User entity by ID.
 func (_c *MemoryBankCreate) SetUserID(id uuid.UUID) *MemoryBankCreate {
 	_c.mutation.SetUserID(id)
-	return _c
-}
-
-// SetNillableUserID sets the "user" edge to the User entity by ID if the given value is not nil.
-func (_c *MemoryBankCreate) SetNillableUserID(id *uuid.UUID) *MemoryBankCreate {
-	if id != nil {
-		_c = _c.SetUserID(*id)
-	}
 	return _c
 }
 
@@ -204,6 +188,12 @@ func (_c *MemoryBankCreate) check() error {
 	}
 	if _, ok := _c.mutation.SummaryLastRound(); !ok {
 		return &ValidationError{Name: "summary_last_round", err: errors.New(`ent: missing required field "MemoryBank.summary_last_round"`)}
+	}
+	if len(_c.mutation.CharacterIDs()) == 0 {
+		return &ValidationError{Name: "character", err: errors.New(`ent: missing required edge "MemoryBank.character"`)}
+	}
+	if len(_c.mutation.UserIDs()) == 0 {
+		return &ValidationError{Name: "user", err: errors.New(`ent: missing required edge "MemoryBank.user"`)}
 	}
 	return nil
 }

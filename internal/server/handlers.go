@@ -92,8 +92,10 @@ func (s *Server) handleWebSocket(c echo.Context) error {
 	// 创建消息 channel（缓冲区 2，避免阻塞）
 	wsMessageChan := make(chan wsMessage, 2)
 
-	// WebSocket 读取 goroutine
+	// WebSocket 读取 goroutine（加入 WaitGroup 追踪）
+	connCtx.WaitGroupAdd()
 	go func() {
+		defer connCtx.WaitGroupDone()
 		for {
 			// 读取 Protobuf 消息
 			msg, err := conn.ReadProtoMessage()
@@ -194,6 +196,10 @@ func (s *Server) handleWebSocket(c echo.Context) error {
 					slog.String("event_type", "connection_closed"),
 					slog.Float64("connection_duration_seconds", durationSeconds),
 					slog.String("error", report.Error.Error()))
+
+				// 触发记忆整合（在连接关闭前保存会话记忆）
+				// 注意：即使用户没有主动发送 SESSION_END，也要整合记忆
+				messageProcessor.OnConnectionClose(connCtx)
 
 				// 清理资源（唯一的 Cancel() 调用点）
 				// 注意：Cancel() 可能返回 "websocket: close sent" 错误（正常），忽略即可

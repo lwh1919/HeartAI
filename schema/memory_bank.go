@@ -27,8 +27,14 @@ func (MemoryBank) Mixin() []ent.Mixin {
 
 func (MemoryBank) Edges() []ent.Edge {
 	return []ent.Edge{
-		edge.From("character", Character.Type).Ref("memory_banks").Unique(),
-		edge.From("user", User.Type).Ref("memory_banks").Unique(),
+		edge.From("character", Character.Type).
+			Ref("memory_banks").
+			Unique().
+			Required(),
+		edge.From("user", User.Type).
+			Ref("memory_banks").
+			Unique().
+			Required(),
 	}
 }
 

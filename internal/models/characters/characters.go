@@ -29,17 +29,25 @@ func NewCharacterModel(db *ent.Client) *CharacterModel {
 type GetFilters struct {
 	ID             uuid.UUID // 按 ID 查询
 	Name           string    // 按名称精确匹配
+	CreatedBy      uuid.UUID // 按创建者过滤
 	IncludeDeleted bool      // 是否包含软删除记录（默认 false）
 }
 
 // Get 获取单个角色
 // 根据 filters 动态组装查询条件
 func (m *CharacterModel) Get(ctx context.Context, filters GetFilters) (*ent.Character, error) {
-	conditions := m.buildConditions(filters.ID, filters.Name, filters.IncludeDeleted)
+	conditions := m.buildGetConditions(filters)
 
-	return m.db.Character.Query().
+	char, err := m.db.Character.Query().
 		Where(conditions...).
 		Only(ctx)
+	if err != nil {
+		if ent.IsNotFound(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return char, nil
 }
 
 // ========== List 列表查询 ==========
@@ -49,14 +57,14 @@ type ListFilters struct {
 	IDs            []uuid.UUID // 按多个 ID 查询
 	Name           string      // 按名称模糊匹配
 	Language       string      // 按语言筛选
+	CreatedBy      uuid.UUID   // 按创建者过滤
 	IncludeDeleted bool        // 是否包含软删除记录
 	Limit          int         // 分页大小
 	Offset         int         // 分页偏移
 }
 
 // List 列表查询
-// 返回：角色列表、总数、错误
-func (m *CharacterModel) List(ctx context.Context, filters ListFilters) ([]*ent.Character, int, error) {
+func (m *CharacterModel) List(ctx context.Context, filters ListFilters) ([]*ent.Character, error) {
 	query := m.db.Character.Query()
 
 	// 动态组装条件
@@ -69,14 +77,11 @@ func (m *CharacterModel) List(ctx context.Context, filters ListFilters) ([]*ent.
 	if filters.Language != "" {
 		query = query.Where(character.LanguageEQ(character.Language(filters.Language)))
 	}
+	if filters.CreatedBy != uuid.Nil {
+		query = query.Where(character.CreatedByEQ(filters.CreatedBy))
+	}
 	if !filters.IncludeDeleted {
 		query = query.Where(character.DeletedAtIsNil())
-	}
-
-	// 先统计总数（用于分页）
-	total, err := query.Clone().Count(ctx)
-	if err != nil {
-		return nil, 0, err
 	}
 
 	// 分页
@@ -90,8 +95,30 @@ func (m *CharacterModel) List(ctx context.Context, filters ListFilters) ([]*ent.
 	// 默认按创建时间降序
 	query = query.Order(character.ByCreatedAt())
 
-	chars, err := query.All(ctx)
-	return chars, total, err
+	return query.All(ctx)
+}
+
+// Count 统计数量
+func (m *CharacterModel) Count(ctx context.Context, filters ListFilters) (int, error) {
+	query := m.db.Character.Query()
+
+	if len(filters.IDs) > 0 {
+		query = query.Where(character.IDIn(filters.IDs...))
+	}
+	if filters.Name != "" {
+		query = query.Where(character.NameContainsFold(filters.Name))
+	}
+	if filters.Language != "" {
+		query = query.Where(character.LanguageEQ(character.Language(filters.Language)))
+	}
+	if filters.CreatedBy != uuid.Nil {
+		query = query.Where(character.CreatedByEQ(filters.CreatedBy))
+	}
+	if !filters.IncludeDeleted {
+		query = query.Where(character.DeletedAtIsNil())
+	}
+
+	return query.Count(ctx)
 }
 
 // ========== Create ==========
@@ -102,12 +129,19 @@ type CreateParams struct {
 	Description  string
 	SystemPrompt string
 	Language     string
+	Scene        []string
+	Brain        map[string]any
+	Voice        map[string]any
+	Ear          map[string]any
+	Eye          map[string]any
+	CreatedBy    uuid.UUID
 }
 
 // Create 创建角色
 func (m *CharacterModel) Create(ctx context.Context, params CreateParams) (*ent.Character, error) {
 	builder := m.db.Character.Create().
-		SetName(params.Name)
+		SetName(params.Name).
+		SetCreatedBy(params.CreatedBy)
 
 	if params.Description != "" {
 		builder = builder.SetDescription(params.Description)
@@ -118,6 +152,21 @@ func (m *CharacterModel) Create(ctx context.Context, params CreateParams) (*ent.
 	if params.Language != "" {
 		builder = builder.SetLanguage(character.Language(params.Language))
 	}
+	if params.Scene != nil {
+		builder = builder.SetScene(params.Scene)
+	}
+	if params.Brain != nil {
+		builder = builder.SetBrain(params.Brain)
+	}
+	if params.Voice != nil {
+		builder = builder.SetVoice(params.Voice)
+	}
+	if params.Ear != nil {
+		builder = builder.SetEar(params.Ear)
+	}
+	if params.Eye != nil {
+		builder = builder.SetEye(params.Eye)
+	}
 
 	return builder.Save(ctx)
 }
@@ -126,15 +175,22 @@ func (m *CharacterModel) Create(ctx context.Context, params CreateParams) (*ent.
 
 // UpdateParams 更新角色参数
 type UpdateParams struct {
+	ID           uuid.UUID
 	Name         *string // nil 表示不更新
 	Description  *string
 	SystemPrompt *string
 	Language     *string
+	Scene        []string
+	Brain        *map[string]any
+	Voice        *map[string]any
+	Ear          *map[string]any
+	Eye          *map[string]any
 }
 
 // Update 更新角色
-func (m *CharacterModel) Update(ctx context.Context, id uuid.UUID, params UpdateParams) (*ent.Character, error) {
-	builder := m.db.Character.UpdateOneID(id)
+func (m *CharacterModel) Update(ctx context.Context, params UpdateParams) (*ent.Character, error) {
+	builder := m.db.Character.UpdateOneID(params.ID).
+		SetUpdatedAt(time.Now())
 
 	if params.Name != nil {
 		builder = builder.SetName(*params.Name)
@@ -147,6 +203,21 @@ func (m *CharacterModel) Update(ctx context.Context, id uuid.UUID, params Update
 	}
 	if params.Language != nil {
 		builder = builder.SetLanguage(character.Language(*params.Language))
+	}
+	if params.Scene != nil {
+		builder = builder.SetScene(params.Scene)
+	}
+	if params.Brain != nil {
+		builder = builder.SetBrain(*params.Brain)
+	}
+	if params.Voice != nil {
+		builder = builder.SetVoice(*params.Voice)
+	}
+	if params.Ear != nil {
+		builder = builder.SetEar(*params.Ear)
+	}
+	if params.Eye != nil {
+		builder = builder.SetEye(*params.Eye)
 	}
 
 	return builder.Save(ctx)
@@ -163,17 +234,20 @@ func (m *CharacterModel) Delete(ctx context.Context, id uuid.UUID) error {
 
 // ========== 辅助方法 ==========
 
-// buildConditions 构建查询条件
-func (m *CharacterModel) buildConditions(id uuid.UUID, name string, includeDeleted bool) []predicate.Character {
+// buildGetConditions 构建 Get 查询条件
+func (m *CharacterModel) buildGetConditions(filters GetFilters) []predicate.Character {
 	var conditions []predicate.Character
 
-	if id != uuid.Nil {
-		conditions = append(conditions, character.IDEQ(id))
+	if filters.ID != uuid.Nil {
+		conditions = append(conditions, character.IDEQ(filters.ID))
 	}
-	if name != "" {
-		conditions = append(conditions, character.NameEQ(name))
+	if filters.Name != "" {
+		conditions = append(conditions, character.NameEQ(filters.Name))
 	}
-	if !includeDeleted {
+	if filters.CreatedBy != uuid.Nil {
+		conditions = append(conditions, character.CreatedByEQ(filters.CreatedBy))
+	}
+	if !filters.IncludeDeleted {
 		conditions = append(conditions, character.DeletedAtIsNil())
 	}
 

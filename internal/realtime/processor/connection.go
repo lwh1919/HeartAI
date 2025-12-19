@@ -33,6 +33,10 @@ type PipelineMessageProcessor struct {
 	cancelPipeline     context.CancelFunc             // 当前取消函数
 	processingCtx      context.Context                // 当前处理上下文
 	currentImageURL    string                         // 当前请求的图像 URL（从 SPEECH_START 获取）
+
+	// ===== 记忆整合幂等性保护 =====
+	// 参考 backend-ng: 使用 sync.Once 确保记忆整合在连接生命周期内只执行一次
+	memoryConsolidateOnce sync.Once // 记忆整合只执行一次（防止重复调用）
 }
 
 // NewProcessorParams 创建参数
@@ -76,4 +80,22 @@ func (p *PipelineMessageProcessor) RouteMessage(ctx *common.ConnectionContext, m
 			slog.String("type", msg.Type.String()))
 		return fmt.Errorf("unknown message type: %s", msg.Type.String())
 	}
+}
+
+// OnConnectionClose 在 WebSocket 连接关闭时调用
+// 用于触发记忆整合（即使客户端没有发送 SESSION_END）
+// 线程安全：由主消息循环调用
+func (p *PipelineMessageProcessor) OnConnectionClose(ctx *common.ConnectionContext) {
+	p.logger.InfoContext(ctx.Context(), "Connection closing, cleaning up resources")
+
+	// 清理当前 Pipeline（如果有）
+	if p.currentPipeline != nil {
+		p.pipelineCleanup(ctx)
+	}
+
+	// 整合记忆（保存会话内容）
+	// 使用 sync.Once 确保只执行一次（即使之前已经通过 SESSION_END 触发过）
+	p.memoryConsolidateOnce.Do(func() {
+		p.consolidateMemory(ctx)
+	})
 }

@@ -1,0 +1,150 @@
+syntax = "proto3";
+
+package demo.v1;
+
+option go_package = "demo/api/generated/demo/v1;demov1";
+
+import "google/api/annotations.proto";
+import "demo/v1/common.proto";
+
+// 角色服务
+service CharacterService {
+  // 创建角色
+  rpc CreateCharacter(CreateCharacterRequest) returns (CreateCharacterResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/characters"
+      body: "*"
+    };
+  }
+
+  // 获取角色详情（包含记忆）
+  rpc GetCharacter(GetCharacterRequest) returns (GetCharacterResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/characters/{id}"
+    };
+  }
+
+  // 列表角色（只返回当前用户创建的）
+  rpc ListCharacters(ListCharactersRequest) returns (ListCharactersResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/characters"
+    };
+  }
+
+  // 更新角色
+  rpc UpdateCharacter(UpdateCharacterRequest) returns (UpdateCharacterResponse) {
+    option (google.api.http) = {
+      put: "/api/v1/characters/{id}"
+      body: "*"
+    };
+  }
+
+  // 删除角色
+  rpc DeleteCharacter(DeleteCharacterRequest) returns (DeleteCharacterResponse) {
+    option (google.api.http) = {
+      delete: "/api/v1/characters/{id}"
+    };
+  }
+}
+
+// 角色信息
+message Character {
+  string id = 1;
+  string name = 2;
+  string description = 3;
+  string system_prompt = 4;
+  string language = 5;
+  repeated string scene = 6;
+  string brain = 7;      // JSON 字符串
+  string voice = 8;      // JSON 字符串
+  string ear = 9;        // JSON 字符串
+  string eye = 10;       // JSON 字符串
+  string created_by = 11;
+  int64 created_at = 12;
+  int64 updated_at = 13;
+}
+
+// 记忆信息
+message MemoryBank {
+  string id = 1;
+  string character_id = 2;
+  string user_id = 3;
+  string summary_memories = 4;   // 长期记忆
+  string summary_last_round = 5; // 最近一轮摘要
+  int64 created_at = 6;
+  int64 updated_at = 7;
+}
+
+// 角色详情（包含记忆列表）
+message CharacterDetail {
+  Character character = 1;
+  repeated MemoryBank memory_banks = 2;
+}
+
+// 创建角色请求
+message CreateCharacterRequest {
+  string name = 1;
+  string description = 2;
+  string system_prompt = 3;
+  string language = 4;
+  repeated string scene = 5;
+  string brain = 6;   // JSON 字符串
+  string voice = 7;   // JSON 字符串
+  string ear = 8;     // JSON 字符串
+  string eye = 9;     // JSON 字符串
+}
+
+// 创建角色响应
+message CreateCharacterResponse {
+  Character character = 1;
+}
+
+// 获取角色请求
+message GetCharacterRequest {
+  string id = 1;
+}
+
+// 获取角色响应（包含记忆）
+message GetCharacterResponse {
+  CharacterDetail detail = 1;
+}
+
+// 列表角色请求
+message ListCharactersRequest {
+  PaginationRequest pagination = 1;
+  string name = 2;  // 可选：按名称过滤
+}
+
+// 列表角色响应
+message ListCharactersResponse {
+  repeated Character characters = 1;
+  PaginationResponse pagination = 2;
+}
+
+// 更新角色请求
+message UpdateCharacterRequest {
+  string id = 1;
+  optional string name = 2;
+  optional string description = 3;
+  optional string system_prompt = 4;
+  optional string language = 5;
+  repeated string scene = 6;
+  optional string brain = 7;
+  optional string voice = 8;
+  optional string ear = 9;
+  optional string eye = 10;
+}
+
+// 更新角色响应
+message UpdateCharacterResponse {
+  Character character = 1;
+}
+
+// 删除角色请求
+message DeleteCharacterRequest {
+  string id = 1;
+}
+
+// 删除角色响应
+message DeleteCharacterResponse {}
+

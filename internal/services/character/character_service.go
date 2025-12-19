@@ -43,12 +43,25 @@ func (s *CharacterService) GetByIDIncludeDeleted(ctx context.Context, id uuid.UU
 
 // List 列表查询角色
 func (s *CharacterService) List(ctx context.Context, name string, limit, offset int) ([]*ent.Character, int, error) {
-	return s.model.List(ctx, characters.ListFilters{
+	chars, err := s.model.List(ctx, characters.ListFilters{
 		Name:           name,
 		IncludeDeleted: false,
 		Limit:          limit,
 		Offset:         offset,
 	})
+	if err != nil {
+		return nil, 0, err
+	}
+
+	total, err := s.model.Count(ctx, characters.ListFilters{
+		Name:           name,
+		IncludeDeleted: false,
+	})
+	if err != nil {
+		return chars, 0, err
+	}
+
+	return chars, total, nil
 }
 
 // Create 创建角色

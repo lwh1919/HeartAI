@@ -4,6 +4,8 @@ import (
 	"entgo.io/ent"
 	"entgo.io/ent/schema/edge"
 	"entgo.io/ent/schema/field"
+
+	"github.com/google/uuid"
 )
 
 // Character holds the schema definition for the Character entity.
@@ -54,6 +56,10 @@ func (Character) Fields() []ent.Field {
 			Optional().
 			Comment(`VLM 配置`),
 
+		// 创建者
+		field.UUID("created_by", uuid.UUID{}).
+			Comment("创建者 ID"),
+
 		// 软删除
 		field.Time("deleted_at").
 			Optional().
@@ -74,5 +80,11 @@ func (Character) Mixin() []ent.Mixin {
 func (Character) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("memory_banks", MemoryBank.Type).StorageKey(edge.Column("character")),
+		// 创建者关系
+		edge.From("creator", User.Type).
+			Ref("characters").
+			Field("created_by").
+			Unique().
+			Required(),
 	}
 }

@@ -1,0 +1,6 @@
+version: v1
+plugins:
+  - plugin: es
+    out: ../demo-front/src/client/generated
+    opt: target=ts
+

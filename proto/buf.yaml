@@ -1,14 +1,4 @@
-version: v2
-modules:
-  - path: .
+version: v1
 deps:
+  - buf.build/googleapis/googleapis
   - buf.build/bufbuild/protovalidate
-lint:
-  use:
-    - DEFAULT
-  except:
-    - PACKAGE_DIRECTORY_MATCH
-breaking:
-  use:
-    - FILE
-

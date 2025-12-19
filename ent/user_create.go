@@ -4,6 +4,7 @@ package ent
 
 import (
 	"context"
+	"demo/ent/character"
 	"demo/ent/memorybank"
 	"demo/ent/user"
 	"errors"
@@ -86,6 +87,21 @@ func (_c *UserCreate) AddMemoryBanks(v ...*MemoryBank) *UserCreate {
 		ids[i] = v[i].ID
 	}
 	return _c.AddMemoryBankIDs(ids...)
+}
+
+// AddCharacterIDs adds the "characters" edge to the Character entity by IDs.
+func (_c *UserCreate) AddCharacterIDs(ids ...uuid.UUID) *UserCreate {
+	_c.mutation.AddCharacterIDs(ids...)
+	return _c
+}
+
+// AddCharacters adds the "characters" edges to the Character entity.
+func (_c *UserCreate) AddCharacters(v ...*Character) *UserCreate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _c.AddCharacterIDs(ids...)
 }
 
 // Mutation returns the UserMutation object of the builder.
@@ -214,6 +230,23 @@ func (_c *UserCreate) createSpec() (*User, *sqlgraph.CreateSpec) {
 			},
 		}
 		edge.Schema = _c.schemaConfig.MemoryBank
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.CharactersIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.CharactersTable,
+			Columns: []string{user.CharactersColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(character.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _c.schemaConfig.Character
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}

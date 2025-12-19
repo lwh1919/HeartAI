@@ -1,0 +1,130 @@
+syntax = "proto3";
+
+package demo.v1;
+
+option go_package = "demo/api/generated/demo/v1;demov1";
+
+import "google/api/annotations.proto";
+import "demo/v1/common.proto";
+
+// ConfigKV 服务
+service ConfigKVService {
+  // 创建配置
+  rpc CreateConfigKV(CreateConfigKVRequest) returns (CreateConfigKVResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/configkvs"
+      body: "*"
+    };
+  }
+
+  // 获取配置
+  rpc GetConfigKV(GetConfigKVRequest) returns (GetConfigKVResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/configkvs/{id}"
+    };
+  }
+
+  // 根据 key 获取配置
+  rpc GetConfigKVByKey(GetConfigKVByKeyRequest) returns (GetConfigKVByKeyResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/configkvs/key/{key}"
+    };
+  }
+
+  // 列表配置
+  rpc ListConfigKVs(ListConfigKVsRequest) returns (ListConfigKVsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/configkvs"
+    };
+  }
+
+  // 更新配置
+  rpc UpdateConfigKV(UpdateConfigKVRequest) returns (UpdateConfigKVResponse) {
+    option (google.api.http) = {
+      put: "/api/v1/configkvs/{id}"
+      body: "*"
+    };
+  }
+
+  // 删除配置
+  rpc DeleteConfigKV(DeleteConfigKVRequest) returns (DeleteConfigKVResponse) {
+    option (google.api.http) = {
+      delete: "/api/v1/configkvs/{id}"
+    };
+  }
+}
+
+// ConfigKV 配置项
+message ConfigKV {
+  string id = 1;
+  string key = 2;
+  string value = 3;
+  string description = 4;
+  int64 created_at = 5;
+  int64 updated_at = 6;
+}
+
+// 创建配置请求
+message CreateConfigKVRequest {
+  string key = 1;
+  string value = 2;
+  string description = 3;
+}
+
+// 创建配置响应
+message CreateConfigKVResponse {
+  ConfigKV config = 1;
+}
+
+// 获取配置请求
+message GetConfigKVRequest {
+  string id = 1;
+}
+
+// 获取配置响应
+message GetConfigKVResponse {
+  ConfigKV config = 1;
+}
+
+// 根据 key 获取配置请求
+message GetConfigKVByKeyRequest {
+  string key = 1;
+}
+
+// 根据 key 获取配置响应
+message GetConfigKVByKeyResponse {
+  ConfigKV config = 1;
+}
+
+// 列表配置请求
+message ListConfigKVsRequest {
+  PaginationRequest pagination = 1;
+}
+
+// 列表配置响应
+message ListConfigKVsResponse {
+  repeated ConfigKV configs = 1;
+  PaginationResponse pagination = 2;
+}
+
+// 更新配置请求
+message UpdateConfigKVRequest {
+  string id = 1;
+  optional string key = 2;
+  optional string value = 3;
+  optional string description = 4;
+}
+
+// 更新配置响应
+message UpdateConfigKVResponse {
+  ConfigKV config = 1;
+}
+
+// 删除配置请求
+message DeleteConfigKVRequest {
+  string id = 1;
+}
+
+// 删除配置响应
+message DeleteConfigKVResponse {}
+

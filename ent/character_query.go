@@ -9,6 +9,7 @@ import (
 	"demo/ent/internal"
 	"demo/ent/memorybank"
 	"demo/ent/predicate"
+	"demo/ent/user"
 	"fmt"
 	"math"
 
@@ -28,6 +29,7 @@ type CharacterQuery struct {
 	inters          []Interceptor
 	predicates      []predicate.Character
 	withMemoryBanks *MemoryBankQuery
+	withCreator     *UserQuery
 	modifiers       []func(*sql.Selector)
 	// intermediate query (i.e. traversal path).
 	sql  *sql.Selector
@@ -84,6 +86,31 @@ func (_q *CharacterQuery) QueryMemoryBanks() *MemoryBankQuery {
 		schemaConfig := _q.schemaConfig
 		step.To.Schema = schemaConfig.MemoryBank
 		step.Edge.Schema = schemaConfig.MemoryBank
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryCreator chains the current query on the "creator" edge.
+func (_q *CharacterQuery) QueryCreator() *UserQuery {
+	query := (&UserClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(character.Table, character.FieldID, selector),
+			sqlgraph.To(user.Table, user.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, character.CreatorTable, character.CreatorColumn),
+		)
+		schemaConfig := _q.schemaConfig
+		step.To.Schema = schemaConfig.User
+		step.Edge.Schema = schemaConfig.Character
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
 	}
@@ -283,6 +310,7 @@ func (_q *CharacterQuery) Clone() *CharacterQuery {
 		inters:          append([]Interceptor{}, _q.inters...),
 		predicates:      append([]predicate.Character{}, _q.predicates...),
 		withMemoryBanks: _q.withMemoryBanks.Clone(),
+		withCreator:     _q.withCreator.Clone(),
 		// clone intermediate query.
 		sql:  _q.sql.Clone(),
 		path: _q.path,
@@ -297,6 +325,17 @@ func (_q *CharacterQuery) WithMemoryBanks(opts ...func(*MemoryBankQuery)) *Chara
 		opt(query)
 	}
 	_q.withMemoryBanks = query
+	return _q
+}
+
+// WithCreator tells the query-builder to eager-load the nodes that are connected to
+// the "creator" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *CharacterQuery) WithCreator(opts ...func(*UserQuery)) *CharacterQuery {
+	query := (&UserClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withCreator = query
 	return _q
 }
 
@@ -378,8 +417,9 @@ func (_q *CharacterQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Ch
 	var (
 		nodes       = []*Character{}
 		_spec       = _q.querySpec()
-		loadedTypes = [1]bool{
+		loadedTypes = [2]bool{
 			_q.withMemoryBanks != nil,
+			_q.withCreator != nil,
 		}
 	)
 	_spec.ScanValues = func(columns []string) ([]any, error) {
@@ -409,6 +449,12 @@ func (_q *CharacterQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Ch
 		if err := _q.loadMemoryBanks(ctx, query, nodes,
 			func(n *Character) { n.Edges.MemoryBanks = []*MemoryBank{} },
 			func(n *Character, e *MemoryBank) { n.Edges.MemoryBanks = append(n.Edges.MemoryBanks, e) }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withCreator; query != nil {
+		if err := _q.loadCreator(ctx, query, nodes, nil,
+			func(n *Character, e *User) { n.Edges.Creator = e }); err != nil {
 			return nil, err
 		}
 	}
@@ -446,6 +492,35 @@ func (_q *CharacterQuery) loadMemoryBanks(ctx context.Context, query *MemoryBank
 	}
 	return nil
 }
+func (_q *CharacterQuery) loadCreator(ctx context.Context, query *UserQuery, nodes []*Character, init func(*Character), assign func(*Character, *User)) error {
+	ids := make([]uuid.UUID, 0, len(nodes))
+	nodeids := make(map[uuid.UUID][]*Character)
+	for i := range nodes {
+		fk := nodes[i].CreatedBy
+		if _, ok := nodeids[fk]; !ok {
+			ids = append(ids, fk)
+		}
+		nodeids[fk] = append(nodeids[fk], nodes[i])
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	query.Where(user.IDIn(ids...))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		nodes, ok := nodeids[n.ID]
+		if !ok {
+			return fmt.Errorf(`unexpected foreign-key "created_by" returned %v`, n.ID)
+		}
+		for i := range nodes {
+			assign(nodes[i], n)
+		}
+	}
+	return nil
+}
 
 func (_q *CharacterQuery) sqlCount(ctx context.Context) (int, error) {
 	_spec := _q.querySpec()
@@ -476,6 +551,9 @@ func (_q *CharacterQuery) querySpec() *sqlgraph.QuerySpec {
 			if fields[i] != character.FieldID {
 				_spec.Node.Columns = append(_spec.Node.Columns, fields[i])
 			}
+		}
+		if _q.withCreator != nil {
+			_spec.Node.AddColumnOnce(character.FieldCreatedBy)
 		}
 	}
 	if ps := _q.predicates; len(ps) > 0 {

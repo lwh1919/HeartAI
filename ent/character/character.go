@@ -38,10 +38,14 @@ const (
 	FieldEar = "ear"
 	// FieldEye holds the string denoting the eye field in the database.
 	FieldEye = "eye"
+	// FieldCreatedBy holds the string denoting the created_by field in the database.
+	FieldCreatedBy = "created_by"
 	// FieldDeletedAt holds the string denoting the deleted_at field in the database.
 	FieldDeletedAt = "deleted_at"
 	// EdgeMemoryBanks holds the string denoting the memory_banks edge name in mutations.
 	EdgeMemoryBanks = "memory_banks"
+	// EdgeCreator holds the string denoting the creator edge name in mutations.
+	EdgeCreator = "creator"
 	// Table holds the table name of the character in the database.
 	Table = "characters"
 	// MemoryBanksTable is the table that holds the memory_banks relation/edge.
@@ -51,6 +55,13 @@ const (
 	MemoryBanksInverseTable = "memory_banks"
 	// MemoryBanksColumn is the table column denoting the memory_banks relation/edge.
 	MemoryBanksColumn = "character"
+	// CreatorTable is the table that holds the creator relation/edge.
+	CreatorTable = "characters"
+	// CreatorInverseTable is the table name for the User entity.
+	// It exists in this package in order to avoid circular dependency with the "user" package.
+	CreatorInverseTable = "users"
+	// CreatorColumn is the table column denoting the creator relation/edge.
+	CreatorColumn = "created_by"
 )
 
 // Columns holds all SQL columns for character fields.
@@ -67,6 +78,7 @@ var Columns = []string{
 	FieldVoice,
 	FieldEar,
 	FieldEye,
+	FieldCreatedBy,
 	FieldDeletedAt,
 }
 
@@ -167,6 +179,11 @@ func ByLanguage(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldLanguage, opts...).ToFunc()
 }
 
+// ByCreatedBy orders the results by the created_by field.
+func ByCreatedBy(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldCreatedBy, opts...).ToFunc()
+}
+
 // ByDeletedAt orders the results by the deleted_at field.
 func ByDeletedAt(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldDeletedAt, opts...).ToFunc()
@@ -185,10 +202,24 @@ func ByMemoryBanks(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
 		sqlgraph.OrderByNeighborTerms(s, newMemoryBanksStep(), append([]sql.OrderTerm{term}, terms...)...)
 	}
 }
+
+// ByCreatorField orders the results by creator field.
+func ByCreatorField(field string, opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newCreatorStep(), sql.OrderByField(field, opts...))
+	}
+}
 func newMemoryBanksStep() *sqlgraph.Step {
 	return sqlgraph.NewStep(
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(MemoryBanksInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.O2M, false, MemoryBanksTable, MemoryBanksColumn),
+	)
+}
+func newCreatorStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(CreatorInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.M2O, true, CreatorTable, CreatorColumn),
 	)
 }

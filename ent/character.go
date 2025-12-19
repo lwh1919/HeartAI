@@ -4,6 +4,7 @@ package ent
 
 import (
 	"demo/ent/character"
+	"demo/ent/user"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -42,6 +43,8 @@ type Character struct {
 	Ear map[string]interface{} `json:"ear,omitempty"`
 	// VLM 配置
 	Eye map[string]interface{} `json:"eye,omitempty"`
+	// 创建者 ID
+	CreatedBy uuid.UUID `json:"created_by,omitempty"`
 	// 删除时间（软删除）
 	DeletedAt *time.Time `json:"deleted_at,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
@@ -54,9 +57,11 @@ type Character struct {
 type CharacterEdges struct {
 	// MemoryBanks holds the value of the memory_banks edge.
 	MemoryBanks []*MemoryBank `json:"memory_banks,omitempty"`
+	// Creator holds the value of the creator edge.
+	Creator *User `json:"creator,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [1]bool
+	loadedTypes [2]bool
 }
 
 // MemoryBanksOrErr returns the MemoryBanks value or an error if the edge
@@ -66,6 +71,17 @@ func (e CharacterEdges) MemoryBanksOrErr() ([]*MemoryBank, error) {
 		return e.MemoryBanks, nil
 	}
 	return nil, &NotLoadedError{edge: "memory_banks"}
+}
+
+// CreatorOrErr returns the Creator value or an error if the edge
+// was not loaded in eager-loading, or loaded but was not found.
+func (e CharacterEdges) CreatorOrErr() (*User, error) {
+	if e.Creator != nil {
+		return e.Creator, nil
+	} else if e.loadedTypes[1] {
+		return nil, &NotFoundError{label: user.Label}
+	}
+	return nil, &NotLoadedError{edge: "creator"}
 }
 
 // scanValues returns the types for scanning values from sql.Rows.
@@ -79,7 +95,7 @@ func (*Character) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullString)
 		case character.FieldCreatedAt, character.FieldUpdatedAt, character.FieldDeletedAt:
 			values[i] = new(sql.NullTime)
-		case character.FieldID:
+		case character.FieldID, character.FieldCreatedBy:
 			values[i] = new(uuid.UUID)
 		default:
 			values[i] = new(sql.UnknownType)
@@ -178,6 +194,12 @@ func (_m *Character) assignValues(columns []string, values []any) error {
 					return fmt.Errorf("unmarshal field eye: %w", err)
 				}
 			}
+		case character.FieldCreatedBy:
+			if value, ok := values[i].(*uuid.UUID); !ok {
+				return fmt.Errorf("unexpected type %T for field created_by", values[i])
+			} else if value != nil {
+				_m.CreatedBy = *value
+			}
 		case character.FieldDeletedAt:
 			if value, ok := values[i].(*sql.NullTime); !ok {
 				return fmt.Errorf("unexpected type %T for field deleted_at", values[i])
@@ -201,6 +223,11 @@ func (_m *Character) Value(name string) (ent.Value, error) {
 // QueryMemoryBanks queries the "memory_banks" edge of the Character entity.
 func (_m *Character) QueryMemoryBanks() *MemoryBankQuery {
 	return NewCharacterClient(_m.config).QueryMemoryBanks(_m)
+}
+
+// QueryCreator queries the "creator" edge of the Character entity.
+func (_m *Character) QueryCreator() *UserQuery {
+	return NewCharacterClient(_m.config).QueryCreator(_m)
 }
 
 // Update returns a builder for updating this Character.
@@ -258,6 +285,9 @@ func (_m *Character) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("eye=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Eye))
+	builder.WriteString(", ")
+	builder.WriteString("created_by=")
+	builder.WriteString(fmt.Sprintf("%v", _m.CreatedBy))
 	builder.WriteString(", ")
 	if v := _m.DeletedAt; v != nil {
 		builder.WriteString("deleted_at=")

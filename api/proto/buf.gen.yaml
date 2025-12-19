@@ -1,0 +1,21 @@
+version: v1
+plugins:
+  # Go protobuf 生成
+  - plugin: buf.build/protocolbuffers/go
+    out: ../generated
+    opt:
+      - paths=source_relative
+
+  # Go gRPC 生成
+  - plugin: buf.build/grpc/go
+    out: ../generated
+    opt:
+      - paths=source_relative
+
+  # gRPC Gateway 生成（HTTP REST API）
+  - plugin: buf.build/grpc-ecosystem/gateway
+    out: ../generated
+    opt:
+      - paths=source_relative
+      - generate_unbound_methods=true
+

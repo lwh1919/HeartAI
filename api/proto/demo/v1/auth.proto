@@ -1,0 +1,49 @@
+syntax = "proto3";
+
+package demo.v1;
+
+option go_package = "demo/api/generated/demo/v1;demov1";
+
+import "google/api/annotations.proto";
+
+// 认证服务
+service AuthService {
+  // 登录（通过 user_id 获取 JWT Token）
+  rpc Login(LoginRequest) returns (LoginResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/auth/login"
+      body: "*"
+    };
+  }
+
+  // 获取当前用户信息
+  rpc GetCurrentUser(GetCurrentUserRequest) returns (GetCurrentUserResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/auth/me"
+    };
+  }
+}
+
+// 登录请求
+message LoginRequest {
+  string user_id = 1;  // 用户 ID（UUID 格式）
+  string name = 2;     // 用户名（可选，用于创建新用户）
+}
+
+// 登录响应
+message LoginResponse {
+  string token = 1;      // JWT Token
+  string user_id = 2;    // 用户 ID
+  string user_name = 3;  // 用户名
+  int64 expires_at = 4;  // Token 过期时间（Unix 时间戳）
+}
+
+// 获取当前用户请求
+message GetCurrentUserRequest {}
+
+// 获取当前用户响应
+message GetCurrentUserResponse {
+  string user_id = 1;
+  string user_name = 2;
+}
+

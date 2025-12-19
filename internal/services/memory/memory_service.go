@@ -8,9 +8,11 @@ import (
 	"strings"
 	"time"
 
+	"demo/internal/config"
 	"demo/internal/configkv"
 	"demo/internal/models/memory"
 	"demo/internal/pipeline/interfaces"
+	"demo/internal/pipeline/llm"
 
 	"github.com/google/uuid"
 	"github.com/openai/openai-go"
@@ -19,7 +21,6 @@ import (
 type MemoryService struct {
 	memoryModel  *memory.MemoryModel
 	configClient *configkv.Client // 配置客户端
-	summarizer   Summarizer       // 摘要生成器
 	logger       *slog.Logger
 }
 
@@ -29,7 +30,6 @@ func NewMemoryService(memoryModel *memory.MemoryModel, logger *slog.Logger) *Mem
 	return &MemoryService{
 		memoryModel:  memoryModel,
 		configClient: nil, // 可选，延迟注入
-		summarizer:   nil, // 延迟初始化，在 OnPipelineStop 时注入
 		logger:       logger,
 	}
 }
@@ -39,12 +39,25 @@ func (s *MemoryService) SetConfigClient(client *configkv.Client) {
 	s.configClient = client
 }
 
-// InitSummarizer 初始化摘要生成器
-// 参考 backend-ng: 在 Pipeline 停止时动态注入 LLM Client
-func (s *MemoryService) InitSummarizer(llmClient interfaces.LLMClient) {
-	if s.summarizer == nil {
-		s.summarizer = NewLLMSummarizer(llmClient, s.logger)
+// createSummarizer 创建新的摘要生成器（每次调用都创建新的 LLM Client）
+// 参考 backend-ng: Memory Service 在每次记忆整合时创建独立的 LLM Client
+// 这样确保使用新的 context，不会被之前的连接取消影响
+func (s *MemoryService) createSummarizer(ctx context.Context) (Summarizer, error) {
+	// 创建独立的 LLM Client（用于记忆摘要）
+	llmClient, err := llm.NewLLMClient(s.logger)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create summarizer LLM client: %w", err)
 	}
+
+	// 使用传入的独立 context 初始化（不绑定连接）
+	llmClient.Init(interfaces.LLMClientParams{
+		Ctx:          ctx,
+		SystemPrompt: "You are a memory summarizer. Analyze conversations and extract key facts.",
+		ReqID:        "memory-summarizer",
+	})
+
+	s.logger.InfoContext(ctx, "Memory summarizer created")
+	return NewLLMSummarizer(llmClient, s.logger), nil
 }
 
 // GenerateGreetingPrompt 生成打招呼提示词
@@ -88,7 +101,7 @@ func (s *MemoryService) getGreetingPromptTemplate(ctx context.Context) string {
 	if s.configClient != nil {
 		return s.configClient.FetchGreetingPrompt(ctx)
 	}
-	return PromptGreetingWithMemory
+	return config.DefaultGreetingPrompt
 }
 
 // OnPipelineStop 在 Pipeline 停止时调用，进行记忆整合
@@ -97,7 +110,7 @@ func (s *MemoryService) getGreetingPromptTemplate(ctx context.Context) string {
 func (s *MemoryService) OnPipelineStop(
 	_ context.Context, // 忽略传入的 context
 	characterID, userID uuid.UUID,
-	llmClient interfaces.LLMClient,
+	conversationMessages []openai.ChatCompletionMessageParamUnion, // 对话消息
 ) error {
 	// 使用独立的 context，带超时保护（30秒）
 	// 即使 WebSocket 断开，记忆摘要也会继续执行
@@ -108,8 +121,11 @@ func (s *MemoryService) OnPipelineStop(
 		slog.String("character_id", characterID.String()),
 		slog.String("user_id", userID.String()))
 
-	// 初始化 Summarizer（注入 LLM Client）
-	s.InitSummarizer(llmClient)
+	// 创建独立的 Summarizer（每次都创建新的，使用新的 context）
+	summarizer, err := s.createSummarizer(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to create summarizer: %w", err)
+	}
 
 	// 1. 获取现有记忆（可能为空）
 	memoryBank, err := s.memoryModel.Get(ctx, memory.GetFilters{
@@ -125,17 +141,16 @@ func (s *MemoryService) OnPipelineStop(
 		existingMemory = memoryBank.SummaryMemories
 	}
 
-	// 2. 获取对话历史
-	allMessages := llmClient.GetMessages()
-	conversationMessages := filterConversationMessages(allMessages)
+	// 2. 过滤对话历史（移除 system prompt 和 vision 消息）
+	filteredMessages := filterConversationMessages(conversationMessages)
 
-	if len(conversationMessages) == 0 {
+	if len(filteredMessages) == 0 {
 		s.logger.InfoContext(ctx, "No conversation messages to consolidate")
 		return nil
 	}
 
 	// 3. 生成当前轮对话摘要（使用 Summarizer）
-	lastRoundSummary, err := s.summarizeLastRound(ctx, conversationMessages)
+	lastRoundSummary, err := s.summarizeLastRound(ctx, summarizer, filteredMessages)
 	if err != nil && !errors.Is(err, ErrNoSummaryGenerated) {
 		s.logger.ErrorContext(ctx, "Failed to summarize last round", slog.String("error", err.Error()))
 	}
@@ -144,7 +159,7 @@ func (s *MemoryService) OnPipelineStop(
 	// 4. 整合长期记忆（使用 Summarizer）
 	var consolidatedMemory string
 	if lastRoundSummary != "" {
-		consolidatedMemory, err = s.consolidateMemory(ctx, existingMemory, conversationMessages)
+		consolidatedMemory, err = s.consolidateMemory(ctx, summarizer, existingMemory, filteredMessages)
 		if err != nil && !errors.Is(err, ErrNoSummaryGenerated) {
 			s.logger.ErrorContext(ctx, "Failed to consolidate memory", slog.String("error", err.Error()))
 			consolidatedMemory = existingMemory
@@ -182,6 +197,7 @@ func (s *MemoryService) OnPipelineStop(
 // 使用 Summarizer 接口和占位符解析器
 func (s *MemoryService) summarizeLastRound(
 	ctx context.Context,
+	summarizer Summarizer,
 	messages []openai.ChatCompletionMessageParamUnion,
 ) (string, error) {
 	// 从 ConfigKV 获取提示词模板
@@ -199,7 +215,7 @@ func (s *MemoryService) summarizeLastRound(
 		slog.Int("prompt_len", len(prompt)))
 
 	// 使用 Summarizer 生成摘要
-	summary, err := s.summarizer.Summarize(ctx, prompt)
+	summary, err := summarizer.Summarize(ctx, prompt)
 	if err != nil {
 		// ErrNoSummaryGenerated 表示对话不值得总结
 		return "", err
@@ -216,13 +232,14 @@ func (s *MemoryService) getLastRoundPromptTemplate(ctx context.Context) string {
 	if s.configClient != nil {
 		return s.configClient.FetchMemoryLastRoundPrompt(ctx)
 	}
-	return PromptSummarizeLastRound
+	return config.DefaultSummarizeLastRoundPrompt
 }
 
 // consolidateMemory 整合长期记忆
 // 使用 Summarizer 接口和占位符解析器
 func (s *MemoryService) consolidateMemory(
 	ctx context.Context,
+	summarizer Summarizer,
 	existingMemory string,
 	messages []openai.ChatCompletionMessageParamUnion,
 ) (string, error) {
@@ -243,7 +260,7 @@ func (s *MemoryService) consolidateMemory(
 		slog.Int("prompt_len", len(prompt)))
 
 	// 使用 Summarizer 生成整合后的记忆
-	consolidated, err := s.summarizer.Summarize(ctx, prompt)
+	consolidated, err := summarizer.Summarize(ctx, prompt)
 	if err != nil {
 		// ErrNoSummaryGenerated 表示没有新信息需要整合
 		return existingMemory, err
@@ -261,7 +278,7 @@ func (s *MemoryService) getMemorySummaryPromptTemplate(ctx context.Context) stri
 	if s.configClient != nil {
 		return s.configClient.FetchMemorySummaryPrompt(ctx)
 	}
-	return PromptConsolidateMemory
+	return config.DefaultConsolidateMemoryPrompt
 }
 
 func filterConversationMessages(messages []openai.ChatCompletionMessageParamUnion) []openai.ChatCompletionMessageParamUnion {
@@ -291,12 +308,15 @@ func filterConversationMessages(messages []openai.ChatCompletionMessageParamUnio
 // 删除此注释后，直接使用 parser.go 中的实现
 
 // BuildSystemPrompt 构建包含记忆和时区的系统提示词
+// 使用 ConfigKV 中的对话提示词模板，替换 $personality$ 和 $memory$ 占位符
 func (s *MemoryService) BuildSystemPrompt(
 	ctx context.Context,
-	basePrompt string,
+	characterPersonality string, // 角色人设（来自 character.system_prompt）
+	characterLanguage string, // 角色语言
 	characterID, userID uuid.UUID,
 	clientTimezone string,
 ) (string, error) {
+	// 获取记忆
 	memoryBank, err := s.memoryModel.Get(ctx, memory.GetFilters{
 		CharacterID: characterID,
 		UserID:      userID,
@@ -305,17 +325,27 @@ func (s *MemoryService) BuildSystemPrompt(
 		return "", fmt.Errorf("failed to get memory: %w", err)
 	}
 
-	memorySection := ""
+	// 准备记忆内容
+	memoryContent := "No previous conversation history."
 	if memoryBank != nil && memoryBank.SummaryMemories != "" {
-		memorySection = fmt.Sprintf("\n\n## Memory Context:\n%s", memoryBank.SummaryMemories)
+		memoryContent = memoryBank.SummaryMemories
 	}
 
-	timezoneSection := ""
+	// 获取对话提示词模板
+	promptTemplate := s.getDialogPromptTemplate(ctx)
+
+	// 替换占位符
+	vars := map[string]string{
+		"personality":        characterPersonality,
+		"memory":             memoryContent,
+		"character_language": characterLanguage,
+	}
+	fullPrompt := ReplaceVariables(promptTemplate, vars)
+
+	// 添加时区信息
 	if clientTimezone != "" {
-		timezoneSection = fmt.Sprintf("\n\n## Current Time:\n%s", clientTimezone)
+		fullPrompt += fmt.Sprintf("\n\n---\n# Current Time:\n%s", clientTimezone)
 	}
-
-	fullPrompt := basePrompt + memorySection + timezoneSection
 
 	s.logger.DebugContext(ctx, "Built system prompt",
 		slog.String("character_id", characterID.String()),
@@ -324,6 +354,14 @@ func (s *MemoryService) BuildSystemPrompt(
 		slog.Int("prompt_len", len(fullPrompt)))
 
 	return fullPrompt, nil
+}
+
+// getDialogPromptTemplate 获取角色对话提示词模板
+func (s *MemoryService) getDialogPromptTemplate(ctx context.Context) string {
+	if s.configClient != nil {
+		return s.configClient.FetchDialogPrompt(ctx)
+	}
+	return config.DefaultDialogSystemPrompt
 }
 
 func GetCurrentTimezone() string {

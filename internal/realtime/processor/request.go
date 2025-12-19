@@ -187,7 +187,10 @@ func (p *PipelineMessageProcessor) onClientSessionEnd(ctx *common.ConnectionCont
 	}
 
 	// 整合记忆（在会话结束时）
-	p.consolidateMemory(ctx)
+	// 使用 sync.Once 确保只执行一次（防止连接关闭时重复调用）
+	p.memoryConsolidateOnce.Do(func() {
+		p.consolidateMemory(ctx)
+	})
 
 	return nil
 }
@@ -209,16 +212,24 @@ func (p *PipelineMessageProcessor) consolidateMemory(ctx *common.ConnectionConte
 		return
 	}
 
+	// 获取对话消息（从 Pipeline LLM Client）
+	conversationMessages := llmClient.GetMessages()
+	if len(conversationMessages) == 0 {
+		p.logger.DebugContext(ctx.Context(), "No conversation messages to consolidate")
+		return
+	}
+
 	p.logger.InfoContext(ctx.Context(), "Starting memory consolidation",
 		slog.String("character_id", character.ID.String()),
-		slog.String("user_id", userID.String()))
+		slog.String("user_id", userID.String()),
+		slog.Int("message_count", len(conversationMessages)))
 
-	// 调用 Memory Service 进行整合
+	// 调用 Memory Service 进行整合（传递 messages，不传递 llmClient）
 	err := memoryService.OnPipelineStop(
 		ctx.Context(),
 		character.ID,
 		userID,
-		llmClient,
+		conversationMessages, // 传递消息列表
 	)
 	if err != nil {
 		// 外键约束错误通常是 Character 或 User 已被删除（测试清理）

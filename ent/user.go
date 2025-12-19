@@ -35,9 +35,11 @@ type User struct {
 type UserEdges struct {
 	// MemoryBanks holds the value of the memory_banks edge.
 	MemoryBanks []*MemoryBank `json:"memory_banks,omitempty"`
+	// Characters holds the value of the characters edge.
+	Characters []*Character `json:"characters,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [1]bool
+	loadedTypes [2]bool
 }
 
 // MemoryBanksOrErr returns the MemoryBanks value or an error if the edge
@@ -47,6 +49,15 @@ func (e UserEdges) MemoryBanksOrErr() ([]*MemoryBank, error) {
 		return e.MemoryBanks, nil
 	}
 	return nil, &NotLoadedError{edge: "memory_banks"}
+}
+
+// CharactersOrErr returns the Characters value or an error if the edge
+// was not loaded in eager-loading.
+func (e UserEdges) CharactersOrErr() ([]*Character, error) {
+	if e.loadedTypes[1] {
+		return e.Characters, nil
+	}
+	return nil, &NotLoadedError{edge: "characters"}
 }
 
 // scanValues returns the types for scanning values from sql.Rows.
@@ -115,6 +126,11 @@ func (_m *User) Value(name string) (ent.Value, error) {
 // QueryMemoryBanks queries the "memory_banks" edge of the User entity.
 func (_m *User) QueryMemoryBanks() *MemoryBankQuery {
 	return NewUserClient(_m.config).QueryMemoryBanks(_m)
+}
+
+// QueryCharacters queries the "characters" edge of the User entity.
+func (_m *User) QueryCharacters() *CharacterQuery {
+	return NewUserClient(_m.config).QueryCharacters(_m)
 }
 
 // Update returns a builder for updating this User.

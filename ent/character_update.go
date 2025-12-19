@@ -8,6 +8,7 @@ import (
 	"demo/ent/internal"
 	"demo/ent/memorybank"
 	"demo/ent/predicate"
+	"demo/ent/user"
 	"errors"
 	"fmt"
 	"time"
@@ -142,6 +143,20 @@ func (_u *CharacterUpdate) ClearEye() *CharacterUpdate {
 	return _u
 }
 
+// SetCreatedBy sets the "created_by" field.
+func (_u *CharacterUpdate) SetCreatedBy(v uuid.UUID) *CharacterUpdate {
+	_u.mutation.SetCreatedBy(v)
+	return _u
+}
+
+// SetNillableCreatedBy sets the "created_by" field if the given value is not nil.
+func (_u *CharacterUpdate) SetNillableCreatedBy(v *uuid.UUID) *CharacterUpdate {
+	if v != nil {
+		_u.SetCreatedBy(*v)
+	}
+	return _u
+}
+
 // SetDeletedAt sets the "deleted_at" field.
 func (_u *CharacterUpdate) SetDeletedAt(v time.Time) *CharacterUpdate {
 	_u.mutation.SetDeletedAt(v)
@@ -177,6 +192,17 @@ func (_u *CharacterUpdate) AddMemoryBanks(v ...*MemoryBank) *CharacterUpdate {
 	return _u.AddMemoryBankIDs(ids...)
 }
 
+// SetCreatorID sets the "creator" edge to the User entity by ID.
+func (_u *CharacterUpdate) SetCreatorID(id uuid.UUID) *CharacterUpdate {
+	_u.mutation.SetCreatorID(id)
+	return _u
+}
+
+// SetCreator sets the "creator" edge to the User entity.
+func (_u *CharacterUpdate) SetCreator(v *User) *CharacterUpdate {
+	return _u.SetCreatorID(v.ID)
+}
+
 // Mutation returns the CharacterMutation object of the builder.
 func (_u *CharacterUpdate) Mutation() *CharacterMutation {
 	return _u.mutation
@@ -201,6 +227,12 @@ func (_u *CharacterUpdate) RemoveMemoryBanks(v ...*MemoryBank) *CharacterUpdate 
 		ids[i] = v[i].ID
 	}
 	return _u.RemoveMemoryBankIDs(ids...)
+}
+
+// ClearCreator clears the "creator" edge to the User entity.
+func (_u *CharacterUpdate) ClearCreator() *CharacterUpdate {
+	_u.mutation.ClearCreator()
+	return _u
 }
 
 // Save executes the query and returns the number of nodes affected by the update operation.
@@ -250,6 +282,9 @@ func (_u *CharacterUpdate) check() error {
 		if err := character.LanguageValidator(v); err != nil {
 			return &ValidationError{Name: "language", err: fmt.Errorf(`ent: validator failed for field "Character.language": %w`, err)}
 		}
+	}
+	if _u.mutation.CreatorCleared() && len(_u.mutation.CreatorIDs()) > 0 {
+		return errors.New(`ent: clearing a required unique edge "Character.creator"`)
 	}
 	return nil
 }
@@ -356,6 +391,37 @@ func (_u *CharacterUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 			},
 		}
 		edge.Schema = _u.schemaConfig.MemoryBank
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.CreatorCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   character.CreatorTable,
+			Columns: []string{character.CreatorColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(user.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.Character
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.CreatorIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   character.CreatorTable,
+			Columns: []string{character.CreatorColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(user.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.Character
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
@@ -493,6 +559,20 @@ func (_u *CharacterUpdateOne) ClearEye() *CharacterUpdateOne {
 	return _u
 }
 
+// SetCreatedBy sets the "created_by" field.
+func (_u *CharacterUpdateOne) SetCreatedBy(v uuid.UUID) *CharacterUpdateOne {
+	_u.mutation.SetCreatedBy(v)
+	return _u
+}
+
+// SetNillableCreatedBy sets the "created_by" field if the given value is not nil.
+func (_u *CharacterUpdateOne) SetNillableCreatedBy(v *uuid.UUID) *CharacterUpdateOne {
+	if v != nil {
+		_u.SetCreatedBy(*v)
+	}
+	return _u
+}
+
 // SetDeletedAt sets the "deleted_at" field.
 func (_u *CharacterUpdateOne) SetDeletedAt(v time.Time) *CharacterUpdateOne {
 	_u.mutation.SetDeletedAt(v)
@@ -528,6 +608,17 @@ func (_u *CharacterUpdateOne) AddMemoryBanks(v ...*MemoryBank) *CharacterUpdateO
 	return _u.AddMemoryBankIDs(ids...)
 }
 
+// SetCreatorID sets the "creator" edge to the User entity by ID.
+func (_u *CharacterUpdateOne) SetCreatorID(id uuid.UUID) *CharacterUpdateOne {
+	_u.mutation.SetCreatorID(id)
+	return _u
+}
+
+// SetCreator sets the "creator" edge to the User entity.
+func (_u *CharacterUpdateOne) SetCreator(v *User) *CharacterUpdateOne {
+	return _u.SetCreatorID(v.ID)
+}
+
 // Mutation returns the CharacterMutation object of the builder.
 func (_u *CharacterUpdateOne) Mutation() *CharacterMutation {
 	return _u.mutation
@@ -552,6 +643,12 @@ func (_u *CharacterUpdateOne) RemoveMemoryBanks(v ...*MemoryBank) *CharacterUpda
 		ids[i] = v[i].ID
 	}
 	return _u.RemoveMemoryBankIDs(ids...)
+}
+
+// ClearCreator clears the "creator" edge to the User entity.
+func (_u *CharacterUpdateOne) ClearCreator() *CharacterUpdateOne {
+	_u.mutation.ClearCreator()
+	return _u
 }
 
 // Where appends a list predicates to the CharacterUpdate builder.
@@ -614,6 +711,9 @@ func (_u *CharacterUpdateOne) check() error {
 		if err := character.LanguageValidator(v); err != nil {
 			return &ValidationError{Name: "language", err: fmt.Errorf(`ent: validator failed for field "Character.language": %w`, err)}
 		}
+	}
+	if _u.mutation.CreatorCleared() && len(_u.mutation.CreatorIDs()) > 0 {
+		return errors.New(`ent: clearing a required unique edge "Character.creator"`)
 	}
 	return nil
 }
@@ -737,6 +837,37 @@ func (_u *CharacterUpdateOne) sqlSave(ctx context.Context) (_node *Character, er
 			},
 		}
 		edge.Schema = _u.schemaConfig.MemoryBank
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.CreatorCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   character.CreatorTable,
+			Columns: []string{character.CreatorColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(user.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.Character
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.CreatorIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   character.CreatorTable,
+			Columns: []string{character.CreatorColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(user.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.Character
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}

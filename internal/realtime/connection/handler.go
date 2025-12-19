@@ -121,12 +121,18 @@ func (h *ConnectionHandler) InitClients(ctx context.Context, connID string) erro
 	systemPrompt := basePrompt
 	if h.memoryService != nil && h.userID != uuid.Nil && h.character != nil {
 		clientTimezone := memory.GetCurrentTimezone()
+		// 获取角色语言，默认为 en-US
+		characterLanguage := string(h.character.Language)
+		if characterLanguage == "" {
+			characterLanguage = "en-US"
+		}
 		enrichedPrompt, err := h.memoryService.BuildSystemPrompt(
 			ctx,
-			basePrompt,
-			h.character.ID,
-			h.userID,
-			clientTimezone,
+			basePrompt,           // characterPersonality
+			characterLanguage,    // characterLanguage
+			h.character.ID,       // characterID
+			h.userID,             // userID
+			clientTimezone,       // clientTimezone
 		)
 		if err != nil {
 			h.logger.WarnContext(ctx, "Failed to build system prompt with memory, using base prompt",

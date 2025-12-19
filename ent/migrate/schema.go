@@ -23,12 +23,21 @@ var (
 		{Name: "ear", Type: field.TypeJSON},
 		{Name: "eye", Type: field.TypeJSON, Nullable: true},
 		{Name: "deleted_at", Type: field.TypeTime, Nullable: true},
+		{Name: "created_by", Type: field.TypeUUID},
 	}
 	// CharactersTable holds the schema information for the "characters" table.
 	CharactersTable = &schema.Table{
 		Name:       "characters",
 		Columns:    CharactersColumns,
 		PrimaryKey: []*schema.Column{CharactersColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "characters_users_characters",
+				Columns:    []*schema.Column{CharactersColumns[13]},
+				RefColumns: []*schema.Column{UsersColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+		},
 	}
 	// ConfigKvsColumns holds the columns for the "config_kvs" table.
 	ConfigKvsColumns = []*schema.Column{
@@ -53,8 +62,8 @@ var (
 		{Name: "updated_at", Type: field.TypeTime},
 		{Name: "summary_memories", Type: field.TypeString, Default: ""},
 		{Name: "summary_last_round", Type: field.TypeString, Default: ""},
-		{Name: "character", Type: field.TypeUUID, Nullable: true},
-		{Name: "user", Type: field.TypeUUID, Nullable: true},
+		{Name: "character", Type: field.TypeUUID},
+		{Name: "user", Type: field.TypeUUID},
 	}
 	// MemoryBanksTable holds the schema information for the "memory_banks" table.
 	MemoryBanksTable = &schema.Table{
@@ -66,13 +75,13 @@ var (
 				Symbol:     "memory_banks_characters_memory_banks",
 				Columns:    []*schema.Column{MemoryBanksColumns[5]},
 				RefColumns: []*schema.Column{CharactersColumns[0]},
-				OnDelete:   schema.SetNull,
+				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "memory_banks_users_memory_banks",
 				Columns:    []*schema.Column{MemoryBanksColumns[6]},
 				RefColumns: []*schema.Column{UsersColumns[0]},
-				OnDelete:   schema.SetNull,
+				OnDelete:   schema.NoAction,
 			},
 		},
 		Indexes: []*schema.Index{
@@ -106,6 +115,7 @@ var (
 )
 
 func init() {
+	CharactersTable.ForeignKeys[0].RefTable = UsersTable
 	MemoryBanksTable.ForeignKeys[0].RefTable = CharactersTable
 	MemoryBanksTable.ForeignKeys[1].RefTable = UsersTable
 }
