@@ -10,21 +10,30 @@ import (
 	"syscall"
 	"time"
 
-	"demo/internal/config"
-	"demo/internal/configkv"
-	"demo/internal/database"
-	grpcserver "demo/internal/grpc"
-	authservice "demo/internal/grpc/services/auth"
-	characterservice "demo/internal/grpc/services/character"
-	configkvservice "demo/internal/grpc/services/configkv"
-	"demo/internal/models/characters"
-	configkvmodel "demo/internal/models/configkv"
-	memorymodel "demo/internal/models/memory"
-	usermodel "demo/internal/models/user"
-	"demo/internal/server"
-	"demo/internal/services/character"
-	"demo/internal/services/memory"
-	"demo/pkg/jwt"
+	"demo/internal/biz/usecase"
+	"demo/internal/data"
+	"demo/internal/infra/ai"
+	"demo/internal/infra/ai/asr"
+	asrmock "demo/internal/infra/ai/asr/mock"
+	asrqwen "demo/internal/infra/ai/asr/qwen"
+	"demo/internal/infra/ai/llm"
+	llmdeepseek "demo/internal/infra/ai/llm/deepseek"
+	mockllm "demo/internal/infra/ai/llm/mock"
+	"demo/internal/infra/ai/tts"
+	doubao "demo/internal/infra/ai/tts/doubao"
+	mocktts "demo/internal/infra/ai/tts/mock"
+	"demo/internal/infra/ai/vlm"
+	mockvlm "demo/internal/infra/ai/vlm/mock"
+	vlmqwen "demo/internal/infra/ai/vlm/qwen"
+	"demo/internal/infra/configkv"
+	"demo/internal/infra/conversation"
+	"demo/internal/infra/database"
+	"demo/internal/infra/jwt"
+	server "demo/internal/infra/server"
+	authservice "demo/internal/interface/grpc/service/auth"
+	characterservice "demo/internal/interface/grpc/service/character"
+	configkvservice "demo/internal/interface/grpc/service/configkv"
+	"demo/pkg/config"
 	"demo/pkg/logger"
 )
 
@@ -68,49 +77,90 @@ func run() error {
 		// 不阻止启动，只是警告
 	}
 
-	// 5. 创建依赖（分层：Model → Client → Service）
-	// Model 层（数据访问）
-	characterModel := characters.NewCharacterModel(db)
-	memoryModel := memorymodel.NewMemoryModel(db, appLogger)
-	configKVModel := configkvmodel.NewConfigKVModel(db, appLogger)
-	userModel := usermodel.NewUserModel(db, appLogger)
+	// 5. 创建依赖（DDD 分层：Data → Biz → Service）
 
+	// ========== Data 层（Repository 实现 + 数据访问）==========
+	dataClient := data.NewData(db, appLogger)
+	memoryRepo := data.NewMemoryRepo(dataClient)
+	characterRepo := data.NewCharacterRepo(dataClient)
+
+	// 数据访问层（技术表）
+	configKVData := data.NewConfigKVData(dataClient)
+	userData := data.NewUserData(dataClient)
+
+	// ========== Infra 层（技术服务）==========
 	// Client 层（配置管理）
-	configClient := configkv.NewClient(configKVModel, appLogger)
+	configClient := configkv.NewClient(configKVData, appLogger)
 	jwtClient := jwt.NewClient()
 
-	// Service 层（业务逻辑）
-	characterSvc := character.NewCharacterService(characterModel, appLogger)
-	memorySvc := memory.NewMemoryService(memoryModel, appLogger)
-	memorySvc.SetConfigClient(configClient) // 注入配置客户端
+	// ========== Infra 层（技术组件）==========
+	asrRegistry := setupASRRegistry(appLogger)
+	llmRegistry := setupLLMRegistry(appLogger)
+	vlmRegistry := setupVLMRegistry(appLogger)
+	ttsRegistry := setupTTSRegistry(appLogger)
+	aiClientFactory := ai.NewFactory(ai.Params{
+		Logger:      appLogger,
+		ASRRegistry: asrRegistry,
+		LLMRegistry: llmRegistry,
+		VLMRegistry: vlmRegistry,
+		TTSRegistry: ttsRegistry,
+	})
 
-	// 6. 创建 WebSocket 服务器（原有的 HTTP Server）
+	conversationEngine := conversation.NewConversationEngine(
+		aiClientFactory,
+		appLogger,
+	)
+
+	// ========== Biz 层（DDD 应用服务 Usecase）==========
+	memoryUsecase := usecase.NewMemoryUsecase(
+		memoryRepo,
+		nil, // Summarizer 暂时为 nil（TODO: 实现独立的 Summarizer 适配器）
+		configClient,
+		appLogger,
+	)
+
+	characterUsecase := usecase.NewCharacterUsecase(
+		characterRepo,
+		memoryRepo, // 注入 Repository 而非 Usecase
+		appLogger,
+	)
+
+	conversationUsecase := usecase.NewConversationUsecase(
+		characterUsecase,
+		memoryUsecase,
+		conversationEngine,
+		configClient,
+		appLogger,
+	)
+
+	// 6. 创建 WebSocket 服务器（使用新的 DDD Usecase）
 	serverHost := config.GetEnv("SERVER_HOST", "0.0.0.0")
 	serverPort := config.GetEnvInt("SERVER_PORT", 8080)
-	srv := server.NewServer(serverHost, serverPort, appLogger, server.ServerDeps{
-		CharacterService: characterSvc,
-		MemoryService:    memorySvc,
-		ConfigClient:     configClient,
+	srv := server.NewWebSocketServer(serverHost, serverPort, appLogger, server.WebSocketServerDeps{
+		MemoryUsecase:       memoryUsecase,
+		CharacterUsecase:    characterUsecase,
+		ConversationUsecase: conversationUsecase,
+		ConfigClient:        configClient,
+		AIFactory:           aiClientFactory, // 传递给协议层
 	})
 	srv.RegisterRoutes()
 
-	// 7. 创建 gRPC 服务
+	// 7. 创建 gRPC 服务（使用新的 DDD 架构）
 	grpcPort := config.GetEnvInt("GRPC_PORT", 9090)
-	grpcSrv := grpcserver.NewServer(grpcserver.ServerParams{
+	grpcSrv := server.NewGRPCServer(server.GRPCServerParams{
 		GRPCPort:  grpcPort,
 		JWTClient: jwtClient,
 		AuthService: authservice.NewAuthService(
-			userModel,
+			userData,
 			jwtClient,
 			appLogger,
 		),
 		CharacterService: characterservice.NewCharacterService(
-			characterModel,
-			memoryModel,
+			characterUsecase, // 使用 Usecase（内部已包含 MemoryUsecase）
 			appLogger,
 		),
 		ConfigKVService: configkvservice.NewConfigKVService(
-			configKVModel,
+			configKVData,
 			appLogger,
 		),
 		Logger: appLogger,
@@ -118,7 +168,7 @@ func run() error {
 
 	// 8. 创建 HTTP Gateway
 	gatewayPort := config.GetEnvInt("GATEWAY_PORT", 8081)
-	gateway, err := grpcserver.NewGateway(context.Background(), grpcPort, appLogger)
+	gateway, err := server.NewGateway(context.Background(), grpcPort, appLogger)
 	if err != nil {
 		return fmt.Errorf("create gateway: %w", err)
 	}
@@ -196,4 +246,45 @@ func run() error {
 	}
 
 	return nil
+}
+
+// setupASRRegistry 初始化 ASR 注册表
+func setupASRRegistry(logger *slog.Logger) *asr.Registry {
+	registry := asr.NewRegistry()
+
+	// 注册所有 Provider
+	asrmock.RegisterTo(registry)
+	asrqwen.RegisterTo(registry)
+
+	return registry
+}
+
+func setupLLMRegistry(logger *slog.Logger) *llm.Registry {
+	registry := llm.NewRegistry()
+
+	// 注册所有 Provider
+	llmdeepseek.RegisterTo(registry)
+	mockllm.RegisterTo(registry)
+
+	return registry
+}
+
+func setupVLMRegistry(logger *slog.Logger) *vlm.Registry {
+	registry := vlm.NewRegistry()
+
+	// 注册所有 Provider
+	vlmqwen.RegisterTo(registry)
+	mockvlm.RegisterTo(registry)
+
+	return registry
+}
+
+func setupTTSRegistry(logger *slog.Logger) *tts.Registry {
+	registry := tts.NewRegistry()
+
+	// 注册所有 Provider
+	doubao.RegisterTo(registry)
+	mocktts.RegisterTo(registry)
+
+	return registry
 }

@@ -6,7 +6,7 @@ import (
 	"os"
 	"testing"
 
-	"demo/internal/config"
+	"demo/pkg/config"
 	"demo/pkg/storage"
 
 	"github.com/stretchr/testify/require"
