@@ -19,8 +19,9 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	AuthService_Login_FullMethodName          = "/demo.v1.AuthService/Login"
-	AuthService_GetCurrentUser_FullMethodName = "/demo.v1.AuthService/GetCurrentUser"
+	AuthService_Login_FullMethodName                = "/demo.v1.AuthService/Login"
+	AuthService_GetCurrentUser_FullMethodName       = "/demo.v1.AuthService/GetCurrentUser"
+	AuthService_GetUploadCredentials_FullMethodName = "/demo.v1.AuthService/GetUploadCredentials"
 )
 
 // AuthServiceClient is the client API for AuthService service.
@@ -33,6 +34,8 @@ type AuthServiceClient interface {
 	Login(ctx context.Context, in *LoginRequest, opts ...grpc.CallOption) (*LoginResponse, error)
 	// 获取当前用户信息
 	GetCurrentUser(ctx context.Context, in *GetCurrentUserRequest, opts ...grpc.CallOption) (*GetCurrentUserResponse, error)
+	// 获取上传凭证（STS 临时凭证）
+	GetUploadCredentials(ctx context.Context, in *GetUploadCredentialsRequest, opts ...grpc.CallOption) (*GetUploadCredentialsResponse, error)
 }
 
 type authServiceClient struct {
@@ -63,6 +66,16 @@ func (c *authServiceClient) GetCurrentUser(ctx context.Context, in *GetCurrentUs
 	return out, nil
 }
 
+func (c *authServiceClient) GetUploadCredentials(ctx context.Context, in *GetUploadCredentialsRequest, opts ...grpc.CallOption) (*GetUploadCredentialsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetUploadCredentialsResponse)
+	err := c.cc.Invoke(ctx, AuthService_GetUploadCredentials_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AuthServiceServer is the server API for AuthService service.
 // All implementations must embed UnimplementedAuthServiceServer
 // for forward compatibility.
@@ -73,6 +86,8 @@ type AuthServiceServer interface {
 	Login(context.Context, *LoginRequest) (*LoginResponse, error)
 	// 获取当前用户信息
 	GetCurrentUser(context.Context, *GetCurrentUserRequest) (*GetCurrentUserResponse, error)
+	// 获取上传凭证（STS 临时凭证）
+	GetUploadCredentials(context.Context, *GetUploadCredentialsRequest) (*GetUploadCredentialsResponse, error)
 	mustEmbedUnimplementedAuthServiceServer()
 }
 
@@ -88,6 +103,9 @@ func (UnimplementedAuthServiceServer) Login(context.Context, *LoginRequest) (*Lo
 }
 func (UnimplementedAuthServiceServer) GetCurrentUser(context.Context, *GetCurrentUserRequest) (*GetCurrentUserResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetCurrentUser not implemented")
+}
+func (UnimplementedAuthServiceServer) GetUploadCredentials(context.Context, *GetUploadCredentialsRequest) (*GetUploadCredentialsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetUploadCredentials not implemented")
 }
 func (UnimplementedAuthServiceServer) mustEmbedUnimplementedAuthServiceServer() {}
 func (UnimplementedAuthServiceServer) testEmbeddedByValue()                     {}
@@ -146,6 +164,24 @@ func _AuthService_GetCurrentUser_Handler(srv interface{}, ctx context.Context, d
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AuthService_GetUploadCredentials_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetUploadCredentialsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AuthServiceServer).GetUploadCredentials(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AuthService_GetUploadCredentials_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AuthServiceServer).GetUploadCredentials(ctx, req.(*GetUploadCredentialsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AuthService_ServiceDesc is the grpc.ServiceDesc for AuthService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -160,6 +196,10 @@ var AuthService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetCurrentUser",
 			Handler:    _AuthService_GetCurrentUser_Handler,
+		},
+		{
+			MethodName: "GetUploadCredentials",
+			Handler:    _AuthService_GetUploadCredentials_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

@@ -95,8 +95,12 @@ func (c *COSClient) UploadAudio(ctx context.Context, audio []byte, filename stri
 // UploadImage 上传图片文件到 COS
 // 返回公网可访问的 URL
 func (c *COSClient) UploadImage(ctx context.Context, imageData []byte, filename string) (string, error) {
+	// 生成对象路径（按日期分目录）
+	date := time.Now().Format("2006-01-02")
+	objectKey := path.Join("images", date, filename)
+
 	c.logger.Debug("Uploading image to COS",
-		slog.String("key", filename),
+		slog.String("key", objectKey),
 		slog.Int("size", len(imageData)))
 
 	// 上传文件（设置公共读权限）
@@ -106,13 +110,13 @@ func (c *COSClient) UploadImage(ctx context.Context, imageData []byte, filename 
 		},
 	}
 
-	_, err := c.client.Object.Put(ctx, filename, bytes.NewReader(imageData), opt)
+	_, err := c.client.Object.Put(ctx, objectKey, bytes.NewReader(imageData), opt)
 	if err != nil {
 		return "", fmt.Errorf("failed to upload image to COS: %w", err)
 	}
 
 	// 构造公网访问 URL
-	publicURL := fmt.Sprintf("%s/%s", c.baseURL, filename)
+	publicURL := fmt.Sprintf("%s/%s", c.baseURL, objectKey)
 
 	c.logger.Info("Image uploaded to COS",
 		slog.String("url", publicURL))

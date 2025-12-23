@@ -73,7 +73,7 @@ You must follow this exact logic.
 
 ## 1. Analyze Input
 **Input: New Conversation Transcript**
-$messages$
+${messages}
 
 ## 2. Execute Logic (Decision Task)
 1.  **Analyze the transcript:** Read the new transcript. Does it contain *new, significant, and memorable* information?
@@ -107,10 +107,10 @@ You must follow this exact logic.
 ## 1. Analyze Inputs
 
 **Input 1: Summary of Past Conversations**:
-$memory$
+${memory}
 
 **Input 2: New Conversation Transcript**:
-$messages$
+${messages}
 
 ## 2. Execute Logic (Decision Task)
 
@@ -163,11 +163,11 @@ Language: ${character_language}
 
 ---
 # Core Persona:
-$personality$
+${personality}
 
 ---
 # Chat Memory:
-$memory$`,
+${memory}`,
 			Description: "角色对话系统提示词模板",
 		},
 	}

@@ -29,9 +29,16 @@ func TestCOSUploadAudio(t *testing.T) {
 		return
 	}
 
-	// 读取转换后的 WAV 测试音频
-	audioData, err := os.ReadFile("/Users/lwhhhhh/godev/gotest/workspace/demo/testdata/test.wav")
-	require.NoError(t, err)
+	// 读取转换后的 WAV 测试音频（需要自行准备测试文件）
+	testAudioPath := os.Getenv("TEST_AUDIO_FILE")
+	if testAudioPath == "" {
+		testAudioPath = "testdata/test.wav" // 默认使用相对路径
+	}
+	audioData, err := os.ReadFile(testAudioPath)
+	if err != nil {
+		t.Skipf("Test audio file not found at %s: %v", testAudioPath, err)
+		return
+	}
 
 	// 上传到 COS
 	ctx := context.Background()
@@ -61,10 +68,14 @@ func TestCOSUploadImage(t *testing.T) {
 		return
 	}
 
-	// 读取测试图片文件
-	imageData, err := os.ReadFile("/Users/lwhhhhh/godev/gotest/workspace/input/2162a8793943946f14fcbac9f6de2cd0.jpg")
+	// 读取测试图片文件（需要自行准备测试文件）
+	testImagePath := os.Getenv("TEST_IMAGE_FILE")
+	if testImagePath == "" {
+		testImagePath = "testdata/test.jpg" // 默认使用相对路径
+	}
+	imageData, err := os.ReadFile(testImagePath)
 	if err != nil {
-		t.Skipf("Test image file not found: %v", err)
+		t.Skipf("Test image file not found at %s: %v", testImagePath, err)
 		return
 	}
 

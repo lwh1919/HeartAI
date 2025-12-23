@@ -5,11 +5,59 @@ import (
 	"log/slog"
 	"time"
 
+	domainuser "demo/internal/biz/domain/supporting/user"
+	"demo/internal/biz/repo"
 	"demo/internal/data/ent"
 	entUser "demo/internal/data/ent/user"
 
 	"github.com/google/uuid"
 )
+
+// UserRepository 实现 repo.UserRepo 接口
+type UserRepository struct {
+	data *Data
+}
+
+// NewUserRepository 创建 UserRepository
+func NewUserRepository(data *Data) repo.UserRepo {
+	return &UserRepository{data: data}
+}
+
+// GetByID 根据 ID 获取用户（返回领域对象）
+func (r *UserRepository) GetByID(ctx context.Context, id uuid.UUID) (*domainuser.User, error) {
+	entUser, err := r.data.DB().User.Query().
+		Where(entUser.IDEQ(id)).
+		Only(ctx)
+	if err != nil {
+		if ent.IsNotFound(err) {
+			return nil, domainuser.ErrUserNotFound
+		}
+		return nil, err
+	}
+
+	// PO → DO 转换
+	return domainuser.NewUser(entUser.ID, entUser.Name, entUser.CreatedAt, entUser.UpdatedAt), nil
+}
+
+// Create 创建用户
+func (r *UserRepository) Create(ctx context.Context, u *domainuser.User) error {
+	_, err := r.data.DB().User.Create().
+		SetID(u.ID()).
+		SetName(u.Name()).
+		SetCreatedAt(u.CreatedAt()).
+		SetUpdatedAt(u.UpdatedAt()).
+		Save(ctx)
+	return err
+}
+
+// Update 更新用户
+func (r *UserRepository) Update(ctx context.Context, u *domainuser.User) error {
+	_, err := r.data.DB().User.UpdateOneID(u.ID()).
+		SetName(u.Name()).
+		SetUpdatedAt(u.UpdatedAt()).
+		Save(ctx)
+	return err
+}
 
 // UserData 用户数据访问层
 type UserData struct {

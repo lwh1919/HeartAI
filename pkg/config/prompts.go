@@ -30,7 +30,7 @@ User Environment: [Your analysis]`
 
 	// DefaultDialogSystemPrompt 默认角色对话系统提示词模板
 	// 参考 demo.md: 定义 AI 角色如何进行对话
-	// 占位符: ${character_language}, $personality$, $memory$
+	// 占位符: ${character_language}, ${personality}, ${memory}
 	DefaultDialogSystemPrompt = `# Role: AI Digital Human
 You are an AI digital human engaging in a real-time, instantaneous voice conversation.
 
@@ -54,11 +54,11 @@ Language: ${character_language}
 
 ---
 # Core Persona:
-$personality$
+${personality}
 
 ---
 # Chat Memory:
-$memory$`
+${memory}`
 
 	// DefaultGreetingPrompt 默认打招呼提示词
 	// 占位符：${client_timezone}, ${last_round_summary}

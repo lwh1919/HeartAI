@@ -29,7 +29,7 @@ func NewClient() *Client {
 	return &Client{
 		secret:     config.GetEnv("JWT_SECRET", "demo-secret-key-please-change-in-production"),
 		issuer:     config.GetEnv("JWT_ISSUER", "demo"),
-		expiryHour: config.GetEnvInt("JWT_EXPIRY_HOURS", 24),
+		expiryHour: config.GetEnvInt("JWT_EXPIRY_HOURS", 24*7),
 	}
 }
 

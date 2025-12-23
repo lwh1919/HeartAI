@@ -22,8 +22,8 @@ type Factory struct {
 	vlmRegistry *vlm.Registry
 }
 
-// Params 工厂参数
-type Params struct {
+// FactoryParams 工厂参数
+type FactoryParams struct {
 	Logger      *slog.Logger
 	ASRRegistry *asr.Registry
 	LLMRegistry *llm.Registry
@@ -32,7 +32,7 @@ type Params struct {
 }
 
 // NewFactory 创建工厂
-func NewFactory(params Params) *Factory {
+func NewFactory(params FactoryParams) *Factory {
 	return &Factory{
 		logger:      params.Logger,
 		asrRegistry: params.ASRRegistry,

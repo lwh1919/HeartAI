@@ -3,7 +3,7 @@ package repo
 import (
 	"context"
 
-	"demo/internal/biz/domain/memory"
+	"demo/internal/biz/domain/core/memory"
 
 	"github.com/google/uuid"
 )

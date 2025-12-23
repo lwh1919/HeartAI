@@ -10,6 +10,8 @@ import (
 	"syscall"
 	"time"
 
+	demov1 "demo/api/generated/demo/v1"
+	"demo/internal/biz/ports"
 	"demo/internal/biz/usecase"
 	"demo/internal/data"
 	"demo/internal/infra/ai"
@@ -26,7 +28,7 @@ import (
 	mockvlm "demo/internal/infra/ai/vlm/mock"
 	vlmqwen "demo/internal/infra/ai/vlm/qwen"
 	"demo/internal/infra/configkv"
-	"demo/internal/infra/conversation"
+	infraConversation "demo/internal/infra/conversation"
 	"demo/internal/infra/database"
 	"demo/internal/infra/jwt"
 	server "demo/internal/infra/server"
@@ -35,6 +37,9 @@ import (
 	configkvservice "demo/internal/interface/grpc/service/configkv"
 	"demo/pkg/config"
 	"demo/pkg/logger"
+	"demo/pkg/storage"
+
+	"github.com/google/uuid"
 )
 
 func main() {
@@ -81,24 +86,32 @@ func run() error {
 
 	// ========== Data 层（Repository 实现 + 数据访问）==========
 	dataClient := data.NewData(db, appLogger)
-	memoryRepo := data.NewMemoryRepo(dataClient)
-	characterRepo := data.NewCharacterRepo(dataClient)
+	memoryRepo := data.NewMemoryRepository(dataClient)
+	characterRepo := data.NewCharacterRepository(dataClient)
+	userRepo := data.NewUserRepository(dataClient)
 
 	// 数据访问层（技术表）
 	configKVData := data.NewConfigKVData(dataClient)
-	userData := data.NewUserData(dataClient)
 
 	// ========== Infra 层（技术服务）==========
 	// Client 层（配置管理）
 	configClient := configkv.NewClient(configKVData, appLogger)
 	jwtClient := jwt.NewClient()
 
+	// STS Client（用于前端上传凭证）
+	stsClient, err := storage.NewSTSClient(appLogger)
+	if err != nil {
+		appLogger.Warn("Failed to create STS client (COS upload will not work)",
+			slog.String("error", err.Error()))
+		// 不阻止启动，只是警告（开发环境可能没有配置 COS）
+	}
+
 	// ========== Infra 层（技术组件）==========
 	asrRegistry := setupASRRegistry(appLogger)
 	llmRegistry := setupLLMRegistry(appLogger)
 	vlmRegistry := setupVLMRegistry(appLogger)
 	ttsRegistry := setupTTSRegistry(appLogger)
-	aiClientFactory := ai.NewFactory(ai.Params{
+	aiClientFactory := ai.NewFactory(ai.FactoryParams{
 		Logger:      appLogger,
 		ASRRegistry: asrRegistry,
 		LLMRegistry: llmRegistry,
@@ -106,29 +119,53 @@ func run() error {
 		TTSRegistry: ttsRegistry,
 	})
 
-	conversationEngine := conversation.NewConversationEngine(
-		aiClientFactory,
-		appLogger,
-	)
-
 	// ========== Biz 层（DDD 应用服务 Usecase）==========
-	memoryUsecase := usecase.NewMemoryUsecase(
+	memoryUsecase := usecase.NewMemory(
 		memoryRepo,
-		nil, // Summarizer 暂时为 nil（TODO: 实现独立的 Summarizer 适配器）
+		aiClientFactory, // 实现 ports.LLMClientFactory 接口
 		configClient,
 		appLogger,
 	)
 
-	characterUsecase := usecase.NewCharacterUsecase(
+	characterUsecase := usecase.NewCharacter(
 		characterRepo,
 		memoryRepo, // 注入 Repository 而非 Usecase
 		appLogger,
 	)
 
-	conversationUsecase := usecase.NewConversationUsecase(
+	// 创建 AuthUsecase（应用层：认证流程编排）
+	authUsecase := usecase.NewAuth(
+		userRepo,
+		jwtClient,
+		appLogger,
+	)
+
+	// Runtime工厂函数（根据characterID创建Runtime）⭐
+	runtimeFactory := func(characterID uuid.UUID) (ports.ConversationRuntime, error) {
+		// 1. 加载角色配置（获取AIConfig）
+		char, err := characterUsecase.GetByID(context.Background(), characterID)
+		if err != nil {
+			return nil, err
+		}
+
+		// 2. 创建RuntimeImpl
+		return infraConversation.NewRuntimeImpl(
+			context.Background(),
+			infraConversation.AIConfigParams{
+				EarConfig:   char.AIConfig().Ear(),
+				BrainConfig: char.AIConfig().Brain(),
+				VoiceConfig: char.AIConfig().Voice(),
+				EyeConfig:   char.AIConfig().Eye(),
+			},
+			aiClientFactory,
+			appLogger,
+		)
+	}
+
+	conversationUsecase := usecase.NewConversation(
 		characterUsecase,
 		memoryUsecase,
-		conversationEngine,
+		runtimeFactory, // ⭐ 注入 Runtime 工厂
 		configClient,
 		appLogger,
 	)
@@ -136,12 +173,12 @@ func run() error {
 	// 6. 创建 WebSocket 服务器（使用新的 DDD Usecase）
 	serverHost := config.GetEnv("SERVER_HOST", "0.0.0.0")
 	serverPort := config.GetEnvInt("SERVER_PORT", 8080)
-	srv := server.NewWebSocketServer(serverHost, serverPort, appLogger, server.WebSocketServerDeps{
+	srv := server.NewWebSocketServer(serverHost, serverPort, appLogger, server.ServerDeps{
 		MemoryUsecase:       memoryUsecase,
 		CharacterUsecase:    characterUsecase,
 		ConversationUsecase: conversationUsecase,
 		ConfigClient:        configClient,
-		AIFactory:           aiClientFactory, // 传递给协议层
+		// ❌ 移除 AIFactory 字段（接口层不再需要）
 	})
 	srv.RegisterRoutes()
 
@@ -150,21 +187,28 @@ func run() error {
 	grpcSrv := server.NewGRPCServer(server.GRPCServerParams{
 		GRPCPort:  grpcPort,
 		JWTClient: jwtClient,
-		AuthService: authservice.NewAuthService(
-			userData,
-			jwtClient,
-			appLogger,
-		),
-		CharacterService: characterservice.NewCharacterService(
-			characterUsecase, // 使用 Usecase（内部已包含 MemoryUsecase）
-			appLogger,
-		),
-		ConfigKVService: configkvservice.NewConfigKVService(
-			configKVData,
-			appLogger,
-		),
-		Logger: appLogger,
+		Logger:    appLogger,
 	})
+	// 8. 创建业务服务实例（接口层）
+	authSvc := authservice.NewAuthService(
+		authUsecase, // 修改：从 userUsecase 改为 authUsecase
+		stsClient,   // 注入 STS 客户端
+		appLogger,
+	)
+	characterSvc := characterservice.NewCharacterService(
+		characterUsecase,
+		appLogger,
+	)
+	configKVSvc := configkvservice.NewConfigKVService(
+		configKVData,
+		appLogger,
+	)
+
+	// 9. 注册服务到 gRPC Server（组装层职责 - Composition Root）
+	grpcServer := grpcSrv.GetGRPCServer()
+	demov1.RegisterAuthServiceServer(grpcServer, authSvc)
+	demov1.RegisterCharacterServiceServer(grpcServer, characterSvc)
+	demov1.RegisterConfigKVServiceServer(grpcServer, configKVSvc)
 
 	// 8. 创建 HTTP Gateway
 	gatewayPort := config.GetEnvInt("GATEWAY_PORT", 8081)

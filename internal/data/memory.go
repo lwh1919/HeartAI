@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"demo/internal/biz/domain/memory"
+	"demo/internal/biz/domain/core/memory"
 	"demo/internal/biz/repo"
 	"demo/internal/data/ent"
 	"demo/internal/data/ent/character"
@@ -15,24 +15,24 @@ import (
 	"github.com/google/uuid"
 )
 
-// memoryRepo 实现 repo.MemoryRepo 接口
+// MemoryRepository 实现 repo.MemoryRepo 接口
 // 职责：
 // 1. 封装 Ent 查询逻辑（Where 条件构建）
 // 2. PO（ent.MemoryBank）与 DO（memory.Memory）转换
 // 3. 事务支持
 // 设计原则：只负责数据持久化，不包含业务逻辑
-type memoryRepo struct {
+type MemoryRepository struct {
 	data *Data
 }
 
-// NewMemoryRepo 创建 Memory Repository
-func NewMemoryRepo(data *Data) repo.MemoryRepo {
-	return &memoryRepo{data: data}
+// NewMemoryRepository 创建 Memory Repository
+func NewMemoryRepository(data *Data) repo.MemoryRepo {
+	return &MemoryRepository{data: data}
 }
 
 // Get 获取记忆（单一职责：查询）
 // 如果不存在，返回空的 Memory 对象（不返回 nil）
-func (r *memoryRepo) Get(
+func (r *MemoryRepository) Get(
 	ctx context.Context,
 	userID, characterID uuid.UUID,
 ) (*memory.Memory, error) {
@@ -65,7 +65,7 @@ func (r *memoryRepo) Get(
 
 // Save 保存记忆（Upsert 语义）
 // DO 转 PO + Upsert 操作
-func (r *memoryRepo) Save(ctx context.Context, mem *memory.Memory) error {
+func (r *MemoryRepository) Save(ctx context.Context, mem *memory.Memory) error {
 	// 1. 验证领域不变式（在持久化前验证）
 	if err := mem.Validate(); err != nil {
 		return fmt.Errorf("validate memory: %w", err)
@@ -100,7 +100,7 @@ func (r *memoryRepo) Save(ctx context.Context, mem *memory.Memory) error {
 }
 
 // List 列表查询（支持分页和过滤）
-func (r *memoryRepo) List(
+func (r *MemoryRepository) List(
 	ctx context.Context,
 	filters repo.MemoryListFilters,
 ) ([]*memory.Memory, int, error) {
@@ -159,7 +159,7 @@ func (r *memoryRepo) List(
 
 // poToDomain PO（Ent实体）→ DO（领域对象）
 // 职责：将持久化对象转换为富领域对象
-func (r *memoryRepo) poToDomain(po *ent.MemoryBank, userID, characterID uuid.UUID) *memory.Memory {
+func (r *MemoryRepository) poToDomain(po *ent.MemoryBank, userID, characterID uuid.UUID) *memory.Memory {
 	return memory.NewMemory(
 		po.ID,
 		userID,

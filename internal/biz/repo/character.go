@@ -3,7 +3,7 @@ package repo
 import (
 	"context"
 
-	"demo/internal/biz/domain/character"
+	"demo/internal/biz/domain/supporting/character"
 
 	"github.com/google/uuid"
 )

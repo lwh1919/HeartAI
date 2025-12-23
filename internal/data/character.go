@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	domainchar "demo/internal/biz/domain/character"
+	domainchar "demo/internal/biz/domain/supporting/character"
 	"demo/internal/biz/repo"
 	"demo/internal/data/ent"
 	"demo/internal/data/ent/character"
@@ -16,19 +16,19 @@ import (
 	"github.com/google/uuid"
 )
 
-// characterRepo 实现 repo.CharacterRepo 接口
+// CharacterRepository 实现 repo.CharacterRepo 接口
 // 职责：封装 Character 的 Ent 查询，PO ↔ DO 转换
-type characterRepo struct {
+type CharacterRepository struct {
 	data *Data
 }
 
-// NewCharacterRepo 创建 Character Repository
-func NewCharacterRepo(data *Data) repo.CharacterRepo {
-	return &characterRepo{data: data}
+// NewCharacterRepository 创建 Character Repository
+func NewCharacterRepository(data *Data) repo.CharacterRepo {
+	return &CharacterRepository{data: data}
 }
 
 // Get 获取角色
-func (r *characterRepo) Get(
+func (r *CharacterRepository) Get(
 	ctx context.Context,
 	id uuid.UUID,
 	includeDeleted bool,
@@ -54,7 +54,7 @@ func (r *characterRepo) Get(
 }
 
 // GetByUserAndID 获取指定用户的角色（权限校验）
-func (r *characterRepo) GetByUserAndID(
+func (r *CharacterRepository) GetByUserAndID(
 	ctx context.Context,
 	userID, characterID uuid.UUID,
 ) (*domainchar.Character, error) {
@@ -78,7 +78,7 @@ func (r *characterRepo) GetByUserAndID(
 }
 
 // List 列表查询
-func (r *characterRepo) List(
+func (r *CharacterRepository) List(
 	ctx context.Context,
 	filters repo.CharacterListFilters,
 ) ([]*domainchar.Character, int, error) {
@@ -126,7 +126,7 @@ func (r *characterRepo) List(
 }
 
 // Create 创建角色
-func (r *characterRepo) Create(ctx context.Context, char *domainchar.Character) error {
+func (r *CharacterRepository) Create(ctx context.Context, char *domainchar.Character) error {
 	// 验证领域不变式
 	if err := char.Validate(); err != nil {
 		return fmt.Errorf("validate character: %w", err)
@@ -151,10 +151,10 @@ func (r *characterRepo) Create(ctx context.Context, char *domainchar.Character) 
 	// 设置 AI 配置
 	if char.AIConfig() != nil {
 		builder = builder.
-			SetBrain(char.AIConfig().Brain).
-			SetVoice(char.AIConfig().Voice).
-			SetEar(char.AIConfig().Ear).
-			SetEye(char.AIConfig().Eye)
+			SetBrain(char.AIConfig().Brain()).
+			SetVoice(char.AIConfig().Voice()).
+			SetEar(char.AIConfig().Ear()).
+			SetEye(char.AIConfig().Eye())
 	}
 
 	err := builder.Exec(ctx)
@@ -170,7 +170,7 @@ func (r *characterRepo) Create(ctx context.Context, char *domainchar.Character) 
 }
 
 // Update 更新角色
-func (r *characterRepo) Update(ctx context.Context, char *domainchar.Character) error {
+func (r *CharacterRepository) Update(ctx context.Context, char *domainchar.Character) error {
 	// 验证领域不变式
 	if err := char.Validate(); err != nil {
 		return fmt.Errorf("validate character: %w", err)
@@ -188,10 +188,10 @@ func (r *characterRepo) Update(ctx context.Context, char *domainchar.Character) 
 	// 设置 AI 配置
 	if char.AIConfig() != nil {
 		builder = builder.
-			SetBrain(char.AIConfig().Brain).
-			SetVoice(char.AIConfig().Voice).
-			SetEar(char.AIConfig().Ear).
-			SetEye(char.AIConfig().Eye)
+			SetBrain(char.AIConfig().Brain()).
+			SetVoice(char.AIConfig().Voice()).
+			SetEar(char.AIConfig().Ear()).
+			SetEye(char.AIConfig().Eye())
 	}
 
 	// 设置软删除状态
@@ -214,7 +214,7 @@ func (r *characterRepo) Update(ctx context.Context, char *domainchar.Character) 
 }
 
 // Delete 删除角色（软删除）
-func (r *characterRepo) Delete(ctx context.Context, id uuid.UUID) error {
+func (r *CharacterRepository) Delete(ctx context.Context, id uuid.UUID) error {
 	// 注意：这里直接执行 SQL 更新，不加载领域对象
 	// 如果需要业务规则验证，应该在 Usecase 中先 Get 再调用领域对象的 SoftDelete 方法
 	now := time.Now()
@@ -233,7 +233,7 @@ func (r *characterRepo) Delete(ctx context.Context, id uuid.UUID) error {
 // ========== 辅助方法 ==========
 
 // buildConditions 构建查询条件（DRY 原则）
-func (r *characterRepo) buildConditions(filters repo.CharacterListFilters) []predicate.Character {
+func (r *CharacterRepository) buildConditions(filters repo.CharacterListFilters) []predicate.Character {
 	var conditions []predicate.Character
 
 	// 名称模糊查询
@@ -257,7 +257,7 @@ func (r *characterRepo) buildConditions(filters repo.CharacterListFilters) []pre
 // ========== PO ↔ DO 转换 ==========
 
 // poToDomain PO（Ent实体）→ DO（领域对象）
-func (r *characterRepo) poToDomain(po *ent.Character) *domainchar.Character {
+func (r *CharacterRepository) poToDomain(po *ent.Character) *domainchar.Character {
 	// 构建 AI 配置值对象
 	aiConfig := domainchar.NewAIConfig(
 		po.Brain,

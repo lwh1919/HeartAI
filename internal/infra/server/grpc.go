@@ -9,10 +9,7 @@ import (
 
 	demov1 "demo/api/generated/demo/v1"
 	"demo/internal/infra/jwt"
-	"demo/internal/interface/grpc/interceptors"
-	authservice "demo/internal/interface/grpc/service/auth"
-	characterservice "demo/internal/interface/grpc/service/character"
-	configkvservice "demo/internal/interface/grpc/service/configkv"
+	"demo/internal/infra/server/interceptors"
 
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 	"google.golang.org/grpc"
@@ -30,12 +27,9 @@ type GRPCServer struct {
 
 // GRPCServerParams 服务器参数
 type GRPCServerParams struct {
-	GRPCPort         int
-	JWTClient        *jwt.Client
-	AuthService      *authservice.AuthService
-	CharacterService *characterservice.CharacterService
-	ConfigKVService  *configkvservice.ConfigKVService
-	Logger           *slog.Logger
+	GRPCPort  int
+	JWTClient *jwt.Client
+	Logger    *slog.Logger
 }
 
 // NewGRPCServer 创建 gRPC 服务器
@@ -49,11 +43,6 @@ func NewGRPCServer(params GRPCServerParams) *GRPCServer {
 		),
 	)
 
-	// 注册服务
-	demov1.RegisterAuthServiceServer(grpcServer, params.AuthService)
-	demov1.RegisterCharacterServiceServer(grpcServer, params.CharacterService)
-	demov1.RegisterConfigKVServiceServer(grpcServer, params.ConfigKVService)
-
 	// 注册 reflection（用于调试）
 	reflection.Register(grpcServer)
 
@@ -62,6 +51,11 @@ func NewGRPCServer(params GRPCServerParams) *GRPCServer {
 		grpcPort:   params.GRPCPort,
 		logger:     params.Logger,
 	}
+}
+
+// GetGRPCServer 返回原始 gRPC Server（供外部注册服务使用）
+func (s *GRPCServer) GetGRPCServer() *grpc.Server {
+	return s.grpcServer
 }
 
 // Start 启动 gRPC 服务器

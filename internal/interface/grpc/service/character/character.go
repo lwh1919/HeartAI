@@ -5,18 +5,19 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"strconv"
 
 	demov1 "demo/api/generated/demo/v1"
-	domainchar "demo/internal/biz/domain/character"
-	"demo/internal/biz/domain/memory"
+	"demo/internal/biz/domain/core/memory"
+	domainchar "demo/internal/biz/domain/supporting/character"
 	"demo/internal/biz/repo"
 	"demo/internal/biz/usecase"
-	grpccontext "demo/internal/interface/grpc/context"
+	grpccontext "demo/internal/infra/server/context"
 
 	"github.com/google/uuid"
 )
 
-// CharacterService 角色服务（协议适配层）
+// CharacterService 角色服务
 // 职责：
 // 1. gRPC 请求/响应转换（Proto ↔ Domain）
 // 2. 调用 Usecase 处理业务逻辑
@@ -25,13 +26,13 @@ import (
 type CharacterService struct {
 	demov1.UnimplementedCharacterServiceServer
 
-	characterUsecase *usecase.CharacterUsecase
+	characterUsecase *usecase.Character
 	logger           *slog.Logger
 }
 
 // NewCharacterService 创建角色服务
 func NewCharacterService(
-	characterUsecase *usecase.CharacterUsecase,
+	characterUsecase *usecase.Character,
 	logger *slog.Logger,
 ) *CharacterService {
 	return &CharacterService{
@@ -57,7 +58,7 @@ func (s *CharacterService) CreateCharacter(ctx context.Context, req *demov1.Crea
 	// 构建 AIConfig 值对象
 	aiConfig := domainchar.NewAIConfig(brain, voice, ear, eye)
 
-	// 调用 Usecase（业务逻辑在 Usecase 和 Domain 层）
+	// 调用 Usecase
 	char, err := s.characterUsecase.CreateCharacter(ctx, usecase.CreateCharacterParams{
 		Name:         req.GetName(),
 		Description:  req.GetDescription(),
@@ -68,14 +69,8 @@ func (s *CharacterService) CreateCharacter(ctx context.Context, req *demov1.Crea
 		CreatedBy:    userID,
 	})
 	if err != nil {
-		s.logger.ErrorContext(ctx, "Failed to create character",
-			slog.String("error", err.Error()))
 		return nil, fmt.Errorf("failed to create character: %w", err)
 	}
-
-	s.logger.InfoContext(ctx, "Character created",
-		slog.String("character_id", char.ID().String()),
-		slog.String("name", char.Name()))
 
 	return &demov1.CreateCharacterResponse{
 		Character: domainToProto(char),
@@ -95,16 +90,13 @@ func (s *CharacterService) GetCharacter(ctx context.Context, req *demov1.GetChar
 		return nil, fmt.Errorf("invalid character id: %w", err)
 	}
 
-	// 2. 调用单个 Usecase（应用层内部完成编排）
+	// 2. 调用单个 Usecase
 	detail, err := s.characterUsecase.GetCharacterDetail(ctx, characterID, userID, true)
 	if err != nil {
-		s.logger.ErrorContext(ctx, "Failed to get character",
-			slog.String("character_id", characterID.String()),
-			slog.String("error", err.Error()))
 		return nil, fmt.Errorf("failed to get character: %w", err)
 	}
 
-	// 3. 协议转换：Domain → Proto（只做转换，不做编排）
+	// 3. 协议转换：Domain → Proto
 	return &demov1.GetCharacterResponse{
 		Detail: &demov1.CharacterDetail{
 			Character:   domainToProto(detail.Character),
@@ -115,23 +107,35 @@ func (s *CharacterService) GetCharacter(ctx context.Context, req *demov1.GetChar
 
 // ListCharacters 列出角色列表
 func (s *CharacterService) ListCharacters(ctx context.Context, req *demov1.ListCharactersRequest) (*demov1.ListCharactersResponse, error) {
-	// 获取当前用户 ID
+	// 1. 协议转换：获取用户 ID
 	userID, err := grpccontext.GetUserIDOrError(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("unauthorized: %w", err)
 	}
 
-	// 构建过滤器
-	page := 1
-	pageSize := 20 // 默认分页大小
+	// 2. 协议转换：提取请求参数 + 设置 API 默认值
+	page := 1      // 默认第一页
+	pageSize := 20 // API 技术默认值
 
 	if req.Pagination != nil {
+		// 解析 page_token
+		if req.Pagination.PageToken != "" {
+			parsedPage, err := strconv.Atoi(req.Pagination.PageToken)
+			if err != nil {
+				return nil, fmt.Errorf("invalid page_token format: %w", err)
+			}
+			if parsedPage > 0 {
+				page = parsedPage
+			}
+		}
+
+		// 解析 page_size
 		if req.Pagination.PageSize > 0 {
 			pageSize = int(req.Pagination.PageSize)
 		}
-		// TODO: 支持 page_token
 	}
 
+	// 3. 协议转换：构建过滤器
 	filters := repo.CharacterListFilters{
 		Name:      req.GetName(),
 		CreatedBy: userID,
@@ -139,38 +143,24 @@ func (s *CharacterService) ListCharacters(ctx context.Context, req *demov1.ListC
 		PageSize:  pageSize,
 	}
 
-	if filters.PageSize == 0 {
-		filters.PageSize = 20
-	}
-	if filters.Page == 0 {
-		filters.Page = 1
-	}
-
-	// 调用 Usecase
-	characters, total, err := s.characterUsecase.ListCharacters(ctx, filters)
+	// 4. 调用应用层
+	result, err := s.characterUsecase.ListCharacters(ctx, filters)
 	if err != nil {
-		s.logger.ErrorContext(ctx, "Failed to list characters",
-			slog.String("error", err.Error()))
 		return nil, fmt.Errorf("failed to list characters: %w", err)
 	}
 
-	// 转换为 Proto
-	protoChars := make([]*demov1.Character, len(characters))
-	for i, char := range characters {
+	// 5. 协议转换：DO → DTO
+	protoChars := make([]*demov1.Character, len(result.Characters))
+	for i, char := range result.Characters {
 		protoChars[i] = domainToProto(char)
 	}
 
-	// 计算下一页 token
-	var nextPageToken string
-	if len(characters) == filters.PageSize {
-		nextPageToken = fmt.Sprintf("%d", filters.Page+1)
-	}
-
+	// 6. 协议转换：组装响应
 	return &demov1.ListCharactersResponse{
 		Characters: protoChars,
 		Pagination: &demov1.PaginationResponse{
-			NextPageToken: nextPageToken,
-			TotalCount:    int32(total),
+			NextPageToken: result.NextPageToken, // 由 Usecase 计算
+			TotalCount:    int32(result.TotalCount),
 		},
 	}, nil
 }
@@ -208,15 +198,8 @@ func (s *CharacterService) UpdateCharacter(ctx context.Context, req *demov1.Upda
 		AIConfig:     aiConfig,
 	})
 	if err != nil {
-		s.logger.ErrorContext(ctx, "Failed to update character",
-			slog.String("character_id", characterID.String()),
-			slog.String("error", err.Error()))
 		return nil, fmt.Errorf("failed to update character: %w", err)
 	}
-
-	s.logger.InfoContext(ctx, "Character updated",
-		slog.String("character_id", char.ID().String()),
-		slog.String("name", char.Name()))
 
 	return &demov1.UpdateCharacterResponse{
 		Character: domainToProto(char),
@@ -240,21 +223,15 @@ func (s *CharacterService) DeleteCharacter(ctx context.Context, req *demov1.Dele
 	// 调用 Usecase
 	err = s.characterUsecase.DeleteCharacter(ctx, characterID, userID)
 	if err != nil {
-		s.logger.ErrorContext(ctx, "Failed to delete character",
-			slog.String("character_id", characterID.String()),
-			slog.String("error", err.Error()))
 		return nil, fmt.Errorf("failed to delete character: %w", err)
 	}
-
-	s.logger.InfoContext(ctx, "Character deleted",
-		slog.String("character_id", characterID.String()))
 
 	return &demov1.DeleteCharacterResponse{}, nil
 }
 
 // ========== 辅助方法 ==========
 
-// domainToProto 领域对象转 Proto（适配层职责）
+// domainToProto 领域对象转 Proto
 func domainToProto(char *domainchar.Character) *demov1.Character {
 	return &demov1.Character{
 		Id:           char.ID().String(),
@@ -263,10 +240,10 @@ func domainToProto(char *domainchar.Character) *demov1.Character {
 		SystemPrompt: char.SystemPrompt(),
 		Language:     char.Language(),
 		Scene:        char.Scene(),
-		Brain:        serializeJSONField(char.AIConfig().Brain),
-		Voice:        serializeJSONField(char.AIConfig().Voice),
-		Ear:          serializeJSONField(char.AIConfig().Ear),
-		Eye:          serializeJSONField(char.AIConfig().Eye),
+		Brain:        serializeJSONField(char.AIConfig().Brain()),
+		Voice:        serializeJSONField(char.AIConfig().Voice()),
+		Ear:          serializeJSONField(char.AIConfig().Ear()),
+		Eye:          serializeJSONField(char.AIConfig().Eye()),
 		CreatedBy:    char.CreatedBy().String(),
 		CreatedAt:    char.CreatedAt().Unix(),
 		UpdatedAt:    char.UpdatedAt().Unix(),
@@ -301,7 +278,7 @@ func serializeJSONField(data map[string]any) string {
 	return string(bytes)
 }
 
-// memoriesToProto 记忆列表转 Proto（协议转换）
+// memoriesToProto 记忆列表转 Proto
 func memoriesToProto(memories []*memory.Memory) []*demov1.MemoryBank {
 	if len(memories) == 0 {
 		return nil

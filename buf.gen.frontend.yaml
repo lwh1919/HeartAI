@@ -4,3 +4,6 @@ plugins:
     out: ../demo-front/src/client/generated
     opt: target=ts
 
+
+
+

@@ -8,9 +8,8 @@ import (
 	"time"
 
 	"demo/internal/biz/usecase"
-	"demo/internal/infra/ai"
 	"demo/internal/infra/configkv"
-	httphandler "demo/internal/interface/http"
+	wshandler "demo/internal/interface/websocket"
 
 	"github.com/labstack/echo/v4"
 	"github.com/labstack/echo/v4/middleware"
@@ -22,17 +21,16 @@ type WebSocketServer struct {
 	host         string
 	port         int
 	logger       *slog.Logger
-	handler      *httphandler.WebSocketHandler // WebSocket 处理器（接口层）
-	shutdownChan chan struct{}                 // 用于通知所有 WebSocket 连接优雅关闭
+	handler      *wshandler.Handler // WebSocket 处理器（接口层）
+	shutdownChan chan struct{}      // 用于通知所有 WebSocket 连接优雅关闭
 }
 
-// WebSocketServerDeps 服务器依赖（DDD 架构：依赖 Usecase 层和 Client 层）
-type WebSocketServerDeps struct {
-	MemoryUsecase       *usecase.MemoryUsecase
-	CharacterUsecase    *usecase.CharacterUsecase
-	ConversationUsecase *usecase.ConversationUsecase // 统一的对话用例
-	ConfigClient        *configkv.Client             // 配置客户端
-	AIFactory           *ai.Factory                  // AI 客户端工厂
+// ServerDeps 服务器依赖（DDD 架构：依赖 Usecase 层和 Client 层）
+type ServerDeps struct {
+	MemoryUsecase       *usecase.Memory
+	CharacterUsecase    *usecase.Character
+	ConversationUsecase *usecase.Conversation // 统一的对话用例
+	ConfigClient        *configkv.Client      // 配置客户端
 }
 
 // NewWebSocketServer 创建服务器实例
@@ -40,7 +38,7 @@ func NewWebSocketServer(
 	host string,
 	port int,
 	logger *slog.Logger,
-	deps WebSocketServerDeps,
+	deps ServerDeps,
 ) *WebSocketServer {
 	e := echo.New()
 
@@ -72,9 +70,8 @@ func NewWebSocketServer(
 	})
 
 	// 创建 WebSocket 处理器（接口层）
-	handler := httphandler.NewWebSocketHandler(
+	handler := wshandler.NewHandler(
 		deps.ConversationUsecase,
-		deps.AIFactory,
 		logger,
 	)
 

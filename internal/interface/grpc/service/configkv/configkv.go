@@ -13,6 +13,11 @@ import (
 )
 
 // ConfigKVService ConfigKV 服务
+//
+// 注意：这是简化实现（技术债）
+// 由于 ConfigKV 只是简单的键值对 CRUD，暂未引入完整的 DDD 分层（Domain/Usecase）
+// 直接调用 Data 层以保持简洁。如果未来需要复杂业务逻辑（如权限、版本控制），
+// 需要重构为完整的 DDD 架构（参考 CharacterService）
 type ConfigKVService struct {
 	demov1.UnimplementedConfigKVServiceServer
 
@@ -36,14 +41,8 @@ func (s *ConfigKVService) CreateConfigKV(ctx context.Context, req *demov1.Create
 		Description: req.GetDescription(),
 	})
 	if err != nil {
-		s.logger.ErrorContext(ctx, "Failed to create config",
-			slog.String("key", req.GetKey()),
-			slog.String("error", err.Error()))
 		return nil, fmt.Errorf("failed to create config: %w", err)
 	}
-
-	s.logger.InfoContext(ctx, "Config created",
-		slog.String("key", req.GetKey()))
 
 	return &demov1.CreateConfigKVResponse{
 		Config: entityToProto(config),
@@ -130,9 +129,6 @@ func (s *ConfigKVService) UpdateConfigKV(ctx context.Context, req *demov1.Update
 		return nil, fmt.Errorf("failed to update config: %w", err)
 	}
 
-	s.logger.InfoContext(ctx, "Config updated",
-		slog.String("key", existing.Key))
-
 	return &demov1.UpdateConfigKVResponse{
 		Config: entityToProto(config),
 	}, nil
@@ -158,9 +154,6 @@ func (s *ConfigKVService) DeleteConfigKV(ctx context.Context, req *demov1.Delete
 	if err != nil {
 		return nil, fmt.Errorf("failed to delete config: %w", err)
 	}
-
-	s.logger.InfoContext(ctx, "Config deleted",
-		slog.String("key", existing.Key))
 
 	return &demov1.DeleteConfigKVResponse{}, nil
 }

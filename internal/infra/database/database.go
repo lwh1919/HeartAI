@@ -65,6 +65,8 @@ func Close(client *ent.Client, logger *slog.Logger) error {
 	return nil
 }
 
+//TODO 版本化迁移
+
 // AutoMigrate 自动执行数据库迁移
 func AutoMigrate(ctx context.Context, client *ent.Client, logger *slog.Logger) error {
 	logger.Info("Running database auto-migration")

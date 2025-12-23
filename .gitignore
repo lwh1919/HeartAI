@@ -2,6 +2,7 @@
 .env
 
 # Binaries
+bin/
 demo-server
 *.exe
 *.exe~

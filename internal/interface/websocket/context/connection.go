@@ -1,0 +1,194 @@
+package context
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"sync"
+	"time"
+
+	"demo/internal/infra/websocket"
+	"sync/atomic"
+)
+
+// Reportable 可报告的事件接口
+// 用于从 goroutine 安全地向主消息循环报告错误和事件
+type Reportable interface {
+	ReportType() string
+}
+
+// ReportError 错误事件
+// 当 Pipeline 或其他处理器发生错误时报告
+type ReportError struct {
+	Error error
+}
+
+func (r *ReportError) ReportType() string {
+	return "error"
+}
+
+// ReportClose 连接关闭事件
+// 当 WebSocket 连接关闭时报告
+type ReportClose struct {
+	Error error
+}
+
+func (r *ReportClose) ReportType() string {
+	return "close"
+}
+
+// RequestContext 请求级上下文（单个 reqId 生命周期）
+type RequestContext struct {
+	ConnectionCtx *ConnectionContext
+	ctx           context.Context
+	cancelFunc    context.CancelFunc
+}
+
+// NewRequestContext 创建请求上下文
+func NewRequestContext(connCtx *ConnectionContext) *RequestContext {
+	reqCtx, cancel := context.WithCancel(connCtx.Context())
+
+	return &RequestContext{
+		ConnectionCtx: connCtx,
+		ctx:           reqCtx,
+		cancelFunc:    cancel,
+	}
+}
+
+// Context 返回请求级 context
+func (r *RequestContext) Context() context.Context {
+	return r.ctx
+}
+
+// Cancel 取消请求
+func (r *RequestContext) Cancel() {
+	r.cancelFunc()
+}
+
+// ConnectionContext 连接级上下文（整个 WebSocket 连接生命周期）
+// 职责：
+// 1. WebSocket 连接管理
+// 2. 事件驱动机制（异步错误传播）
+// 3. 协议层 goroutines 生命周期管理（WaitGroup）
+type ConnectionContext struct {
+	Conn websocket.IConnection // WebSocket 连接
+
+	// 事件驱动机制
+	eventChan chan Reportable
+
+	// 生命周期管理
+	ctx        context.Context
+	cancelFunc context.CancelFunc
+	cancelled  atomic.Bool
+	wg         sync.WaitGroup // 管理协议层的 goroutines
+
+	logger *slog.Logger
+}
+
+// NewConnectionContext 创建连接上下文
+func NewConnectionContext(
+	ctx context.Context,
+	conn websocket.IConnection,
+	logger *slog.Logger,
+) *ConnectionContext {
+	connCtx, cancel := context.WithCancel(ctx)
+
+	return &ConnectionContext{
+		Conn:       conn,
+		eventChan:  make(chan Reportable, 10),
+		ctx:        connCtx,
+		cancelFunc: cancel,
+		cancelled:  atomic.Bool{},
+		logger:     logger.With(slog.String("conn_id", conn.GetID())),
+	}
+}
+
+// Context 返回连接级 context
+func (c *ConnectionContext) Context() context.Context {
+	return c.ctx
+}
+
+// GetConnID 获取连接 ID
+func (c *ConnectionContext) GetConnID() string {
+	return c.Conn.GetID()
+}
+
+// Logger 获取日志器
+func (c *ConnectionContext) Logger() *slog.Logger {
+	return c.logger
+}
+
+// Cancel 取消连接上下文并等待所有 goroutine 完成（带超时保护）
+// 参考 backend-ng/internal/realtime/common/context.go:91-126
+func (c *ConnectionContext) Cancel() error {
+	if c.cancelled.Load() == true {
+		return errors.New("connection context already cancelled")
+	}
+
+	c.cancelled.Store(true)
+
+	// 1. 取消 context（停止所有 goroutine）
+	c.cancelFunc()
+
+	// 2. 等待所有 goroutine 完成，带超时保护（1秒）
+	// 参考 backend-ng: 使用 channel + select 实现超时等待
+	ch := make(chan struct{})
+	var wgErr error
+
+	go func() {
+		defer close(ch)
+		c.wg.Wait()
+	}()
+
+	select {
+	case <-ch:
+		// 所有 goroutine 正常完成
+		wgErr = nil
+	case <-time.After(time.Second * 1):
+		// 超时，部分 goroutine 可能未完成
+		c.logger.Warn("Timeout while waiting for goroutines to finish")
+		wgErr = errors.New("timeout while waiting for connection context to finish")
+	}
+
+	// 3. 关闭 WebSocket 连接
+	// 注意：如果客户端已主动关闭，Close() 会返回 "websocket: close sent" 错误
+	// 这是正常的，不记录日志，静默返回错误
+	if err := c.Conn.Close(); err != nil {
+		return errors.Join(err, wgErr)
+	}
+
+	return wgErr
+}
+
+// Report 报告事件
+// 线程安全：可从任何 goroutine 调用
+// 使用 select 防止阻塞，如果 channel 满了会丢弃事件并记录警告
+func (c *ConnectionContext) Report(rpt Reportable) {
+	if c.cancelled.Load() == true {
+		return
+	}
+
+	select {
+	case c.eventChan <- rpt:
+	default:
+		c.logger.Warn("Report channel full, dropping event",
+			slog.String("type", rpt.ReportType()))
+	}
+}
+
+// ReportChan 获取报告 channel
+func (c *ConnectionContext) ReportChan() <-chan Reportable {
+	return c.eventChan
+}
+
+// WaitGroupAdd 添加 goroutine 计数
+// 参考 backend-ng/internal/realtime/common/context.go:158
+func (c *ConnectionContext) WaitGroupAdd() {
+	c.wg.Add(1)
+}
+
+// WaitGroupDone 标记 goroutine 完成
+// 参考 backend-ng/internal/realtime/common/context.go:162
+func (c *ConnectionContext) WaitGroupDone() {
+	c.wg.Done()
+}

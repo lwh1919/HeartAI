@@ -6,119 +6,110 @@ import (
 	"log/slog"
 
 	demov1 "demo/api/generated/demo/v1"
-	"demo/internal/data"
-	"demo/internal/infra/jwt"
-	grpccontext "demo/internal/interface/grpc/context"
-
-	"github.com/google/uuid"
+	"demo/internal/biz/usecase"
+	grpccontext "demo/internal/infra/server/context"
+	"demo/pkg/storage"
 )
 
 // AuthService 认证服务
 type AuthService struct {
 	demov1.UnimplementedAuthServiceServer
 
-	userData  *data.UserData
-	jwtClient *jwt.Client
-	logger    *slog.Logger
+	authUsecase *usecase.Auth
+	stsClient   *storage.STSClient
+	logger      *slog.Logger
 }
 
-// NewAuthService 创建认证服务
-func NewAuthService(userData *data.UserData, jwtClient *jwt.Client, logger *slog.Logger) *AuthService {
+func NewAuthService(
+	authUsecase *usecase.Auth,
+	stsClient *storage.STSClient,
+	logger *slog.Logger,
+) *AuthService {
 	return &AuthService{
-		userData:  userData,
-		jwtClient: jwtClient,
-		logger:    logger,
+		authUsecase: authUsecase,
+		stsClient:   stsClient,
+		logger:      logger,
 	}
 }
 
-// Login 登录（通过 user_id 获取 JWT Token）
-func (s *AuthService) Login(ctx context.Context, req *demov1.LoginRequest) (*demov1.LoginResponse, error) {
-	var userID uuid.UUID
-	var err error
+// Login 登录（
+func (s *AuthService) Login(
+	ctx context.Context,
+	req *demov1.LoginRequest,
+) (*demov1.LoginResponse, error) {
+	// 1. 协议转换：提取请求参数
+	userIDStr := req.GetUserId()
+	name := req.GetName()
 
-	// 解析 user_id（可选，如果为空则创建新用户）
-	if req.GetUserId() == "" {
-		// 没有提供 user_id，创建新用户
-		userID = uuid.New()
-		s.logger.InfoContext(ctx, "Creating new user",
-			slog.String("user_id", userID.String()))
-	} else {
-		// 解析提供的 user_id
-		userID, err = uuid.Parse(req.GetUserId())
-		if err != nil {
-			return nil, fmt.Errorf("invalid user_id format: %w", err)
-		}
-	}
-
-	// 查询用户是否存在
-	entUser, err := s.userData.GetByID(ctx, userID)
+	// 2. 调用应用层
+	result, err := s.authUsecase.Login(ctx, userIDStr, name)
 	if err != nil {
-		s.logger.ErrorContext(ctx, "Failed to get user",
-			slog.String("user_id", userID.String()),
-			slog.String("error", err.Error()))
-		return nil, fmt.Errorf("failed to get user: %w", err)
+		return nil, err
 	}
 
-	// 用户不存在则创建（登录即注册）
-	if entUser == nil {
-		name := req.GetName()
-		if name == "" {
-			name = fmt.Sprintf("User-%s", userID.String()[:8])
-		}
-
-		entUser, err = s.userData.Create(ctx, userID, name)
-		if err != nil {
-			s.logger.ErrorContext(ctx, "Failed to create user",
-				slog.String("user_id", userID.String()),
-				slog.String("error", err.Error()))
-			return nil, fmt.Errorf("failed to create user: %w", err)
-		}
-
-		s.logger.InfoContext(ctx, "New user created",
-			slog.String("user_id", userID.String()),
-			slog.String("name", name))
-	}
-
-	// 生成 JWT Token
-	token, expiresAt, err := s.jwtClient.GenerateToken(userID)
-	if err != nil {
-		s.logger.ErrorContext(ctx, "Failed to generate token",
-			slog.String("user_id", userID.String()),
-			slog.String("error", err.Error()))
-		return nil, fmt.Errorf("failed to generate token: %w", err)
-	}
-
-	s.logger.InfoContext(ctx, "User logged in",
-		slog.String("user_id", userID.String()),
-		slog.String("name", entUser.Name))
-
+	// 3. 协议转换：组装响应
 	return &demov1.LoginResponse{
-		Token:     token,
-		UserId:    userID.String(),
-		UserName:  entUser.Name,
-		ExpiresAt: expiresAt.Unix(),
+		Token:     result.Token,
+		UserId:    result.UserID.String(),
+		UserName:  result.UserName,
+		ExpiresAt: result.ExpiresAt.Unix(),
 	}, nil
 }
 
 // GetCurrentUser 获取当前用户信息
-func (s *AuthService) GetCurrentUser(ctx context.Context, req *demov1.GetCurrentUserRequest) (*demov1.GetCurrentUserResponse, error) {
-	// 从 context 获取 user_id（由拦截器注入）
+func (s *AuthService) GetCurrentUser(
+	ctx context.Context,
+	req *demov1.GetCurrentUserRequest,
+) (*demov1.GetCurrentUserResponse, error) {
+	// 1. 从 context 获取 user_id
 	userID, err := grpccontext.GetUserIDOrError(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	// 获取用户信息
-	entUser, err := s.userData.GetByID(ctx, userID)
+	// 2. 调用应用层
+	user, err := s.authUsecase.GetUserByID(ctx, userID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get user: %w", err)
 	}
-	if entUser == nil {
-		return nil, fmt.Errorf("user not found")
-	}
 
+	// 3. 协议转换：组装响应
 	return &demov1.GetCurrentUserResponse{
 		UserId:   userID.String(),
-		UserName: entUser.Name,
+		UserName: user.Name(),
+	}, nil
+}
+
+// GetUploadCredentials 获取上传凭证（STS 临时凭证）
+func (s *AuthService) GetUploadCredentials(
+	ctx context.Context,
+	req *demov1.GetUploadCredentialsRequest,
+) (*demov1.GetUploadCredentialsResponse, error) {
+	// 1. 验证用户身份（通过拦截器已验证）
+	userID, err := grpccontext.GetUserIDOrError(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	s.logger.InfoContext(ctx, "Requesting upload credentials",
+		slog.String("user_id", userID.String()))
+
+	// 2. 调用 STS 客户端获取临时凭证
+	credentials, err := s.stsClient.GetUploadCredentials(ctx)
+	if err != nil {
+		s.logger.ErrorContext(ctx, "Failed to get STS credentials",
+			slog.String("error", err.Error()))
+		return nil, fmt.Errorf("failed to get upload credentials: %w", err)
+	}
+
+	// 3. 协议转换：组装响应
+	return &demov1.GetUploadCredentialsResponse{
+		TmpSecretId:  credentials.TmpSecretID,
+		TmpSecretKey: credentials.TmpSecretKey,
+		SessionToken: credentials.SessionToken,
+		ExpiredTime:  credentials.ExpiredTime,
+		Bucket:       credentials.Bucket,
+		Region:       credentials.Region,
+		BucketUrl:    credentials.BucketURL,
 	}, nil
 }
