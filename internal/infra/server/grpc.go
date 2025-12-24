@@ -133,6 +133,9 @@ func NewGateway(ctx context.Context, grpcPort int, logger *slog.Logger) (http.Ha
 	if err := demov1.RegisterConfigKVServiceHandler(ctx, mux, conn); err != nil {
 		return nil, fmt.Errorf("failed to register configkv gateway: %w", err)
 	}
+	if err := demov1.RegisterA2AServiceHandler(ctx, mux, conn); err != nil {
+		return nil, fmt.Errorf("failed to register a2a gateway: %w", err)
+	}
 
 	logger.Info("Gateway handlers registered",
 		slog.String("grpc_address", grpcAddr))

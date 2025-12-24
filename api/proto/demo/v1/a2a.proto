@@ -1,0 +1,79 @@
+syntax = "proto3";
+
+package demo.v1;
+
+option go_package = "demo/api/generated/demo/v1;demov1";
+
+import "google/api/annotations.proto";
+
+// A2A 聊天服务
+service A2AService {
+  // 注册 Agent
+  rpc RegisterAgent(RegisterAgentRequest) returns (RegisterAgentResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/a2a/agents"
+      body: "*"
+    };
+  }
+
+  // 列出所有 Agents
+  rpc ListAgents(ListAgentsRequest) returns (ListAgentsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/a2a/agents"
+    };
+  }
+
+  // 删除 Agent
+  rpc RemoveAgent(RemoveAgentRequest) returns (RemoveAgentResponse) {
+    option (google.api.http) = {
+      delete: "/api/v1/a2a/agents/{name}"
+    };
+  }
+
+  // 聊天
+  rpc Chat(ChatRequest) returns (ChatResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/a2a/chat"
+      body: "*"
+    };
+  }
+}
+
+message RegisterAgentRequest {
+  string url = 1; // Agent URL
+}
+
+message RegisterAgentResponse {
+  bool success = 1;
+  string message = 2;
+}
+
+message ListAgentsRequest {}
+
+message ListAgentsResponse {
+  message AgentInfo {
+    string name = 1;
+    string description = 2;
+    string url = 3;
+    bool streaming = 4;
+  }
+  repeated AgentInfo agents = 1;
+}
+
+message RemoveAgentRequest {
+  string name = 1;
+}
+
+message RemoveAgentResponse {
+  bool success = 1;
+  string message = 2;
+}
+
+message ChatRequest {
+  string session_id = 1; // 会话 ID
+  string content = 2;    // 用户输入内容
+}
+
+message ChatResponse {
+  string reply = 1;      // Host Agent 回复
+}

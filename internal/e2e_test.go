@@ -61,7 +61,7 @@ func TestE2E_FullConversationFlow(t *testing.T) {
 	envPaths := []string{
 		".env",
 		"../.env",
-		"/Users/lwhhhhh/godev/gotest/workspace/demo/.env",
+		"/.env",
 	}
 
 	var envLoaded bool

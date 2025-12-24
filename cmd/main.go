@@ -32,6 +32,7 @@ import (
 	"demo/internal/infra/database"
 	"demo/internal/infra/jwt"
 	server "demo/internal/infra/server"
+	a2achat "demo/internal/interface/grpc/service/a2a_chat"
 	authservice "demo/internal/interface/grpc/service/auth"
 	characterservice "demo/internal/interface/grpc/service/character"
 	configkvservice "demo/internal/interface/grpc/service/configkv"
@@ -40,6 +41,7 @@ import (
 	"demo/pkg/storage"
 
 	"github.com/google/uuid"
+	"github.com/labstack/gommon/log"
 )
 
 func main() {
@@ -203,12 +205,17 @@ func run() error {
 		configKVData,
 		appLogger,
 	)
+	a2aSvc, err := a2achat.NewService(appLogger)
+	if err != nil {
+		log.Warn("Failed to create a2achat service")
+	}
 
 	// 9. 注册服务到 gRPC Server（组装层职责 - Composition Root）
 	grpcServer := grpcSrv.GetGRPCServer()
 	demov1.RegisterAuthServiceServer(grpcServer, authSvc)
 	demov1.RegisterCharacterServiceServer(grpcServer, characterSvc)
 	demov1.RegisterConfigKVServiceServer(grpcServer, configKVSvc)
+	demov1.RegisterA2AServiceServer(grpcServer, a2aSvc)
 
 	// 8. 创建 HTTP Gateway
 	gatewayPort := config.GetEnvInt("GATEWAY_PORT", 8081)
